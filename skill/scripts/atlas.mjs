@@ -25,18 +25,18 @@
 //
 // Token rule: AI must call `atlas query/get`, never read atlas/*.json raw.
 import { open, mkdir, readFile, writeFile, readdir, rm, stat as statFile } from 'node:fs/promises'
-import { existsSync, readFileSync, realpathSync, cpSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, cpSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve, sep, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // Single source of truth for the CLI version. Keep in sync with
 // package.json — the preversion script updates it on `npm version`.
-const VERSION = '0.8.0'
+const VERSION = '0.9.0'
 
 // Data-schema version, separate from the package VERSION. Bump when the
 // atlas/ JSON structure changes; MIGRATIONS carry the upgrade steps.
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 // Ordered migration steps, each applied once when manifest.schema_version
 // (or legacy .version) is < mig.from. Additive + idempotent: re-running a
@@ -100,6 +100,29 @@ const MIGRATIONS = [
       manifest.schema_version = 5
     },
   },
+  {
+    from: 5,
+    to: 6,
+    // v5 -> v6: quality hygiene. Drop duplicated conn[].raw (the edge is
+    // {id,type}; raw was a copy of the CLI argument) and rebuild words_index
+    // with the clean tokenizer (no stopwords/short tokens/auto nodes).
+    up: async (dir, manifest) => {
+      for (let n = 0; n <= (manifest.active_shard ?? 0); n++) {
+        const s = await loadShard(dir, n)
+        if (s.corrupt) continue
+        let dirty = false
+        for (const node of s.nodes) {
+          for (const c of node.conn || []) {
+            if (c && 'raw' in c) { delete c.raw; dirty = true }
+          }
+        }
+        if (dirty) await writeFile(join(dir, `index.${n}.json`), JSON.stringify(s, null, 2) + '\n')
+      }
+      const idMap = (await loadIdMap(dir)) || {}
+      await rebuildWordsIndex(dir, manifest, idMap)
+      manifest.schema_version = 6
+    },
+  },
 ]
 
 const TYPES = ['requirement', 'feature', 'task', 'bug', 'decision', 'business', 'positive', 'negative', 'edge', 'pitfall']
@@ -111,7 +134,26 @@ export const LIMITS = {
   MAX_NODES_PER_SHARD: Number(process.env.ATLAS_MAX_SHARD) || 300,
   MAX_SUMMARY_CHARS: 140,
   MAX_MD_LINES: 200,
+  // Quality gates (schema v6): shape alone is not enough, placement matters.
+  QUALITY_AUTO_WARN: 0.10,      // active nodes tagged auto > 10% -> WARN
+  QUALITY_AUTO_FAIL: 0.25,      // active nodes tagged auto > 25% -> FAIL
+  QUALITY_FANOUT_FAIL: 0.05,    // one node targeted by > 5% of edges -> FAIL
+  MAX_SUMMARY_WORDS: 25,        // a summary is one short sentence, not a log line
 }
+
+// Summary shapes that carry no fact: auto-record debris and command echoes.
+// `check` fails on them unless a nodes/{ID}.md detail file holds the content.
+const JUNK_SUMMARY_RE = /^(change|verify|verify:)\s|^change: |^verify: |edit via tool/i
+
+// words_index hygiene: tokens too short or structural carry no retrieval value
+// and only bloat the index (2>&1, |, &&, cd, ok, ...).
+const WORD_MIN_LEN = 3
+const WORD_STOP = new Set([
+  'the', 'and', 'for', 'with', 'from', 'this', 'that', 'into', 'onto', 'are', 'was',
+  'were', 'has', 'have', 'had', 'not', 'but', 'via', 'per', 'its', 'his', 'her',
+  'our', 'you', 'your', 'can', 'will', 'all', 'use', 'used', 'using', 'when', 'then',
+  'than', 'also', 'only', 'more', 'most', 'some', 'any', 'each',
+])
 
 // IDs are {PREFIX}-{NNN}; the strict shape doubles as a path-traversal guard.
 const ID_RE = /^[A-Z]{2,}-\d{3,}$/
@@ -150,8 +192,14 @@ Kerja besar (banyak file)? Pecah jadi beberapa node per fitur/keputusan.
 Keputusan arsitektur/kerangka -> type decision. Ketemu bug -> bug.
 Bisnis berubah -> business + archive yang lama (led_to chain).
 Ragu antara 2 tipe -> tanya user, jangan nebak.
-# Plugin juga auto-record node tag "auto" setelah edit/bash — boleh kamu rapiin
-# jadi tipe/summary yang tepat lewat update.
+Plugin TIDAK auto-record edit/bash lagi (itu sumber 85-87% noise). Node ditulis
+oleh agent/user secara sadar. Ancor lewat \`atlas context <file>\` — jangan
+menempel ke \`Object.keys(id_map)[0]\`.
+
+## Summary — satu fakta, bukan log
+\`--summary\` wajib satu kalimat yang berdiri sendiri (<= 140 char, <= 25 kata):
+apa berubah dan kenapa. Pola \`change: <path> (+a/-b) — edit via tool\` dan
+\`verify: <cmd> passed\` DITOLAK \`record\`. Kalau detail panjang: \`--file nodes/{ID}.md\`.
 
 ## Bisnis — Atlas paham produknya juga. Track perubahan bisnis.
 node <atlas> record --id BUS-001 --type business --status active --tags biz,model --summary "keadaan bisnis sekarang" --conn "DEC-002:relates"
@@ -162,13 +210,17 @@ node <atlas> record --id BUS-002 --type business --status active --tags biz,mode
 ## Maintenance — bulk, prune, schema
 node <atlas> update|delete --filter "type=task&status=done&tags=auto" [--dry-run]  # bulk by filter
 node <atlas> prune [--days N] [--dry-run] [--force]    # archive old/done/auto noise
-node <atlas> migrate | edit ID | export --stats | verify   # schema / edit / dump / integrity
+node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / edit / dump / integrity
 
-## Limits (dienforce oleh check)
+## Limits + quality gates (dienforce oleh check)
 - summary <= 140 chars (auto-truncate ke nodes/{ID}.md kalau lebih panjang — gak ada yang hilang)
 - node detail file <= 200 lines
 - 1 shard <= 300 nodes (auto-split saat record)
 - >= 1 conn per node. No orphan.
+- quality-auto-ratio: node #auto aktif > 25% = FAIL (> 10% = WARN)
+- quality-anchor-fanout: 1 node jadi target > 5% edge = FAIL
+- quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
+- quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
 
 ## PO behavior
 Never re-propose what a NEG- or DEC- node already settled. Check the graph
@@ -183,6 +235,8 @@ const RULES = `# Atlas Rules
 - Modular: nodes live in index.{n}.json shards (auto-split at ${LIMITS.MAX_NODES_PER_SHARD} default; ATLAS_MAX_SHARD overrides). id_map.json maps id -> shard; tags_index.json maps tag -> [{id, shard}]; words_index.json maps word -> [{id, shard}].
 - Never read atlas/*.json raw. Use the CLI: query, recent, get, record, update.
 - summary <= ${LIMITS.MAX_SUMMARY_CHARS} chars. node files <= ${LIMITS.MAX_MD_LINES} lines.
+- Quality: no \`change:\`/\`verify:\` log-line summaries, no single-anchor fanout, #auto <= 25% of active nodes.
+- Anchor auto/agent nodes via \`atlas context <file>\`, never id_map[0].
 
 ## Types: ${TYPES.join(', ')}
 ## Status: ${STATUSES.join(', ')}
@@ -253,7 +307,7 @@ function tryParseJson(text) {
 // Flags that take no value: their presence alone is the signal. Without this a
 // trailing positional (the atlas dir, e.g. `--dry-run atv2`) would be swallowed
 // as the flag's value and the dir lost.
-const NO_VALUE_FLAGS = new Set(['force', 'dry-run', 'all', 'compact', 'symbols', 'stats', 'features'])
+const NO_VALUE_FLAGS = new Set(['force', 'dry-run', 'all', 'compact', 'symbols', 'stats', 'features', 'strict'])
 
 function parseArgs(argv) {
   const args = argv.slice(2)
@@ -593,12 +647,15 @@ async function doctor() {
 
 function parseConn(raw) {
   if (!raw) return []
-  return String(raw).split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+  const out = []
+  for (const s of String(raw).split(',').map((x) => x.trim()).filter(Boolean)) {
     const parts = s.split(':')
+    if (parts.length > 2) { out.push({ id: parts[0], type: parts[1], bad: s }); continue }
     const id = (parts[0] || '').trim()
     const type = ((parts[1] || 'relates').trim() || 'relates').trim()
-    return { id, type, raw: s }
-  })
+    out.push({ id, type })
+  }
+  return out
 }
 
 // Generate the next id for a prefix. Uses the global next_seq counter when
@@ -628,6 +685,13 @@ async function record(dir, opts) {
   if (!STATUSES.includes(opts.status)) { fail(`FAIL: invalid --status "${opts.status}". Valid: ${STATUSES.join(', ')}`); return }
   const summary = opts.summary
   if (!summary || !summary.trim()) { fail('FAIL: --summary required (non-empty)'); return }
+  // Quality gate at write time: a log-line summary (`change: path ...`,
+  // `verify: cmd passed`) carries no fact. Reject it unless a detail file
+  // holds the actual content. Keeps check green instead of failing later.
+  if (JUNK_SUMMARY_RE.test(summary) && !opts.file) {
+    fail('FAIL: --summary is a log line with no fact (change:/verify:). Write one short sentence about what changed and why, or pass --file nodes/ID.md with details')
+    return
+  }
   const tags = opts.tags ? [...new Set(opts.tags.split(',').map((t) => t.trim()).filter(Boolean))] : []
   const conn = parseConn(opts.conn)
   // Over-long summary: don't drop it. Store the full text in nodes/{ID}.md and
@@ -671,7 +735,7 @@ async function record(dir, opts) {
     if (conn.length === 0 && !emptyGraph) { fail('FAIL: --conn required (>= 1 edge). Format: ID:type,ID:type'); return }
     const seen = new Set()
     for (const c of conn) {
-      if (c.raw && c.raw.split(':').length > 2) { fail(`FAIL: --conn format invalid "${c.raw}" (expected ID:type)`); return }
+      if (c.bad) { fail(`FAIL: --conn format invalid "${c.bad}" (expected ID:type)`); return }
       if (!isValidId(c.id)) { fail(`FAIL: --conn id invalid "${c.id}" (expected e.g. BUG-001)`); return }
       if (c.id === id) { fail(`FAIL: --conn self-loop ${c.id} -> itself`); return }
       if (!CONN_TYPES.includes(c.type)) { fail(`FAIL: --conn type "${c.type}" invalid`); return }
@@ -935,17 +999,37 @@ async function tagCandidates(dir, manifest, tagFilter) {
 
 // Build the inverted words index (word -> [{id, shard}]) from summary + tags
 // + id. Mutates the passed index object (idempotent per node id).
+function wordKey(w) {
+  const key = String(w).toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '')
+  if (key.length < WORD_MIN_LEN) return null
+  if (WORD_STOP.has(key)) return null
+  if (!/[a-z]/.test(key)) return null // pure numbers / punctuation / `2>&1`
+  if (/[|&<>]/.test(key)) return null
+  if (/^[a-z]{2,}-\d+$/.test(key)) return null // ids live in id_map, not here
+  return key
+}
+
 function indexNodeWords(index, node, shard) {
-  const add = (w) => {
-    const key = String(w).toLowerCase()
+  const add = (w, filter) => {
+    const key = filter ? wordKey(w) : w
     if (!key) return
     let list = index[key]
     if (!list) list = index[key] = []
     if (!list.some((e) => e.id === node.id)) list.push({ id: node.id, shard })
   }
-  for (const w of (node.summary || '').split(/\s+/)) add(w)
-  for (const t of node.tags || []) add(t)
-  add(node.id)
+  // ponytail: auto-tagged nodes are an episode log, not retrieval memory.
+  // Their summary is `change: <path> (+a/-b) — edit via tool`; indexing it
+  // bloats words_index with shell tokens and floods query() with duplicates.
+  // They stay reachable via --tags auto (tags_index) and `recent`.
+  const isAuto = Array.isArray(node.tags) && node.tags.includes('auto')
+  if (!isAuto) {
+    for (const w of (node.summary || '').split(/\s+/)) add(w, true)
+  }
+  for (const t of node.tags || []) {
+    if (t !== 'auto' && t !== 'verify') add(t, true)
+  }
+  // ponytail: ids are already O(1) via id_map; indexing them adds N keys
+  // (`FEAT-001`, `TASK-002`, ...) with zero retrieval value.
 }
 
 function removeNodeFromWords(index, nodeId) {
@@ -1316,6 +1400,21 @@ async function scan(dir, opts) {
   // (only edge-less node), rest connect to it.
   const anchor = nodes.find((n) => (n.tags || []).includes('scan'))?.id ?? nodes[0]?.id ?? null
 
+  // ponytail: scan nodes connect to their nearest ancestor directory node, not
+  // one root anchor. Star-anchoring every scanned path to the first scan node
+  // is what produced the 87% single-node fanout in large repos.
+  // pathToId maps rel path -> node id (existing + freshly scanned).
+  const pathToId = new Map()
+  for (const [rel, n] of byPath) pathToId.set(rel, n.id)
+  const parentAnchor = (rel) => {
+    let cur = rel
+    while (cur.includes('/')) {
+      cur = cur.slice(0, cur.lastIndexOf('/'))
+      if (pathToId.has(cur)) return pathToId.get(cur)
+    }
+    return anchor
+  }
+
   await withLock(dir, async () => {
     const man = await loadManifest(dir)
     const idMap = await loadIdMap(dir)
@@ -1339,9 +1438,11 @@ async function scan(dir, opts) {
       const id = nextId(man, prefix, ids)
       if (ids) ids.push(id)
       if (firstId === null) firstId = id
-      const conn = anchor
-        ? [{ id: anchor, type: 'relates' }]
+      const pa = parentAnchor(h.rel)
+      const conn = pa
+        ? [{ id: pa, type: 'relates' }]
         : i === 0 ? [] : [{ id: firstId, type: 'relates' }]
+      pathToId.set(h.rel, id)
       const node = { id, type: h.type, status: h.status, date: today(), time: nowTime(), tags: h.tags, summary: (h.desc || h.rel).slice(0, LIMITS.MAX_SUMMARY_CHARS), conn }
       const shardNum = man.active_shard
       const shard = await loadShard(dir, shardNum)
@@ -1693,7 +1794,10 @@ async function prune(dir, opts) {
     const edgeLessCount = all.filter((n) => !(Array.isArray(n.conn) && n.conn.length > 0)).length
     const daysBetween = (d) => Math.floor((new Date(today() + 'T00:00:00') - new Date(d + 'T00:00:00')) / 86400000)
     const isOld = (n) => daysBetween(n.date) >= days
-    const isAutoOnly = (n) => Array.isArray(n.tags) && n.tags.length === 1 && n.tags[0] === 'auto'
+    // ponytail: v5 checked tags === ['auto'] only, so `auto,verify` nodes
+    // (1.085 in sa7tein-pwa) were never pruned. Any task/done/leaf carrying
+    // the auto tag is machine noise regardless of sibling tags.
+    const isAutoOnly = (n) => Array.isArray(n.tags) && n.tags.includes('auto')
     const isLeaf = (n) => !referencedBy.has(n.id)
     const isSeed = (n) => (n.conn || []).length === 0 && edgeLessCount === 1
 
@@ -1851,7 +1955,7 @@ async function migrate(dir) {
   })
 }
 
-async function check(dir) {
+async function check(dir, opts = {}) {
   const manifest = await loadManifest(dir)
   if (!manifest) { fail('FAIL: atlas/manifest.json missing. Run: atlas init'); return }
   const errors = []
@@ -1952,9 +2056,74 @@ async function check(dir) {
     if (s.nodes.length > LIMITS.MAX_NODES_PER_SHARD) errors.push(`index.${n}.json: ${s.nodes.length} nodes > ${LIMITS.MAX_NODES_PER_SHARD}`)
   }
 
-  if (errors.length) {
-    console.error(`FAIL: ${errors.length} issue(s)`)
+  // ── Quality gates (schema v6) ────────────────────────────────────────────
+  // Structural checks above keep the graph readable; these keep it honest.
+  // A graph can be 100% valid JSON and still be an unusable log dump.
+  const warnings = []
+  const active = all.filter((n) => n && n.status !== 'archived')
+  const activeAuto = active.filter((n) => Array.isArray(n.tags) && n.tags.includes('auto'))
+  const autoRatio = active.length ? activeAuto.length / active.length : 0
+
+  if (autoRatio > LIMITS.QUALITY_AUTO_FAIL) {
+    errors.push(`quality-auto-ratio: ${activeAuto.length}/${active.length} active nodes (${Math.round(autoRatio * 100)}%) are #auto noise > ${Math.round(LIMITS.QUALITY_AUTO_FAIL * 100)}%. Run: atlas prune --days 30`)
+  } else if (autoRatio > LIMITS.QUALITY_AUTO_WARN) {
+    warnings.push(`quality-auto-ratio: ${activeAuto.length}/${active.length} active nodes (${Math.round(autoRatio * 100)}%) are #auto noise > ${Math.round(LIMITS.QUALITY_AUTO_WARN * 100)}%`)
+  }
+
+  // One anchor swallowing the graph = degenerate edges, not a graph.
+  // Count active-source edges only: archived noise is invisible to retrieval,
+  // so it should not keep failing a graph that was already pruned.
+  const fanout = new Map()
+  let edgeTotal = 0
+  for (const n of active) {
+    for (const c of n?.conn || []) {
+      if (!c || !c.id) continue
+      fanout.set(c.id, (fanout.get(c.id) || 0) + 1)
+      edgeTotal++
+    }
+  }
+  // ponytail: skip tiny graphs — 1 edge of 1 is always 100%, not a degenerate hub.
+  if (edgeTotal >= 20) {
+    for (const [id, count] of fanout) {
+      if (count < 10) continue
+      if (count / edgeTotal > LIMITS.QUALITY_FANOUT_FAIL) {
+        errors.push(`quality-anchor-fanout: ${id} is target of ${count}/${edgeTotal} edges (${Math.round(100 * count / edgeTotal)}%) > ${Math.round(LIMITS.QUALITY_FANOUT_FAIL * 100)}%. Re-anchor auto nodes with: atlas context <file>`)
+      }
+    }
+  }
+
+  // Junk summaries: shape-only log lines with no fact. Allowed only when the
+  // detail file exists (so nothing is lost, get ID still shows the content).
+  const junk = []
+  for (const n of active) {
+    if (typeof n.summary !== 'string') continue
+    if (!JUNK_SUMMARY_RE.test(n.summary)) continue
+    const hasDetail = nodeFiles.includes(`${n.id}.md`)
+    if (!hasDetail) junk.push(n.id)
+  }
+  if (junk.length) {
+    errors.push(`quality-summary: ${junk.length} active node(s) have log-line summary without nodes/{id}.md (e.g. ${junk.slice(0, 3).join(', ')}). Use --summary with one short fact or add --file`)
+  }
+
+  // words_index hygiene: token shapes that carry no retrieval signal.
+  const wIdx = await loadWordsIndex(dir)
+  if (wIdx && Object.keys(wIdx).length) {
+    const badKeys = Object.keys(wIdx).filter((k) =>
+      k.length < WORD_MIN_LEN || WORD_STOP.has(k) || /[|&<>]/.test(k) || !/[a-z]/.test(k) || /^[a-z]{2,}-\d+$/.test(k))
+    if (badKeys.length) errors.push(`quality-index-stopwords: words_index has ${badKeys.length} junk key(s) (e.g. ${badKeys.slice(0, 3).join(', ')}). Run: atlas rebuild`)
+  }
+
+  // Pending quality findings are WARN when --strict is off, FAIL when on.
+  const failCount = errors.length + (opts?.strict ? warnings.length : 0)
+  if (warnings.length) {
+    console.error(`WARN: ${warnings.length} quality warning(s)${opts?.strict ? ' (strict: counted as failure)' : ''}`)
+    for (const w of warnings) console.error(`  - ${w}`)
+  }
+
+  if (failCount) {
+    console.error(`FAIL: ${failCount} issue(s)`)
     for (const e of errors) console.error(`  - ${e}`)
+    if (opts.strict) for (const w of warnings) console.error(`  - ${w}`)
     process.exitCode = 1
   } else {
     console.log(`OK: ${all.length} nodes across ${manifest.active_shard + 1} shard(s), ${Object.keys(tagsIndex).length} tags, ${nodeFiles.filter((f) => f.endsWith('.md')).length} node file(s), schema=${schemaOf(manifest)}`)
@@ -1964,8 +2133,8 @@ async function check(dir) {
 // M10: verify = check + connector-integrity. Every conn {id,type} must point to
 // an existing node id. Reports dangling refs count + example ids; exit 1 if any.
 // Read-only.
-async function verify(dir) {
-  await check(dir)
+async function verify(dir, opts = {}) {
+  await check(dir, opts)
   const manifest = await loadManifest(dir)
   if (!manifest) { fail('FAIL: atlas/manifest.json missing. Run: atlas init'); return }
   const { nodes, corrupt } = await allNodes(dir, manifest)
@@ -2010,8 +2179,25 @@ async function main(argv = process.argv) {
       return featureCmd(atlasDir(dirArg), { ...opts, _name: rest[0] })
     }
     case 'context': {
-      const { dirArg, rest } = splitPos(positional)
-      return contextCmd(atlasDir(dirArg), { ...opts, _path: rest[0] })
+      // `atlas context <filepath>` — a filepath that exists on disk must not be
+      // swallowed by splitPos as the atlas directory (it would resolve to
+      // atlas/ not initialized because the filepath gets popped as dirArg).
+      // Atlas dir is only recognized via `--dir` or as the trailing positional
+      // when the preceding positional is a filepath.
+      const rest = [...positional]
+      let dirArg = String(opts.dir ?? '.')
+      if (!opts.dir) {
+        const looksLikeFile = (p) => /\.[a-z0-9]+$/i.test(String(p))
+        const last = rest[rest.length - 1]
+        const lastIsDir = Boolean(last) && existsSync(resolve(last)) && statSync(resolve(last)).isDirectory()
+        // Our convention: atlas dir follows the filepath (`atlas context <file> <dir>`).
+        if (rest.length > 1 && lastIsDir && !looksLikeFile(last)) dirArg = rest.pop()
+        else if (rest.length === 1 && lastIsDir && /(^|\/)atlas$/i.test(String(last))) dirArg = rest.pop()
+      }
+      // atlasDir() appends 'atlas' itself, so `--dir atlas` would become
+      // atlas/atlas. Strip that segment first.
+      const rootArg = /(^|[\\/])atlas$/i.test(dirArg) ? resolve(dirArg, '..') : dirArg
+      return contextCmd(atlasDir(rootArg), { ...opts, _path: opts.path || rest[rest.length - 1] })
     }
     case 'query': {
       const { dirArg, rest } = splitPos(positional)
@@ -2046,8 +2232,8 @@ async function main(argv = process.argv) {
     case 'rebuild': return rebuild(atlasDir(positional[positional.length - 1] ?? '.'))
     case 'migrate': return migrate(atlasDir(positional[positional.length - 1] ?? '.'))
     case 'doctor': return doctor()
-    case 'check': return check(atlasDir(positional[positional.length - 1] ?? '.'))
-    case 'verify': return verify(atlasDir(positional[positional.length - 1] ?? '.'))
+    case 'check': return check(atlasDir(positional[positional.length - 1] ?? '.'), opts)
+    case 'verify': return verify(atlasDir(positional[positional.length - 1] ?? '.'), opts)
     default:
       console.error(usage())
       process.exitCode = 1

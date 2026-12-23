@@ -179,8 +179,8 @@ atlas check /path/to/project
 | `feature <nama>` | map path-prefix → feature (`--paths a,b` or `--remove-path p`) |
 | `update ID`\|`--filter F` | change `--status` / `--summary` / `--tags` (bulk by filter, `--dry-run`) |
 | `delete ID`\|`--filter F` | remove a node (`--force` strips incoming edges too; `--dry-run`) |
-| `prune` | archive old/done/auto noise (`--days N` default 90, `--dry-run`, `--force`) |
-| `migrate` | run pending schema migrations (auto on load; v1→v5, backup `atlas-backup-*`) |
+| `prune` | archive old done tasks + any node tagged `auto` (`--days N` default 90, `--dry-run`, `--force`) |
+| `migrate` | run pending schema migrations (auto on load; v1→v6, backup `atlas-backup-*`) |
 | `edit ID` | open node detail file in `$EDITOR` (creates `nodes/{ID}.md` if absent) |
 | `recent` | newest nodes by timestamp (`--limit`, default 10) |
 | `stat` | one-line counts by type/status |
@@ -189,7 +189,7 @@ atlas check /path/to/project
 | `export` | dump full graph as JSON (backup / portability; `--file`, `--stats` for counts) |
 | `rebuild` | rebuild `id_map.json` + `tags_index.json` + `words_index.json` (fix drift) |
 | `verify` | check + connector-integrity (dangling conn refs; exit 1 if any) |
-| `check` | integrity + limits gate |
+| `check` | integrity + limits + quality gate (v6: auto ratio, anchor fanout, junk summary, index hygiene; `--strict` counts WARN as FAIL) |
 
 `--id` is optional — auto-generated as `{PREFIX}-{NNN}` from `--type`. First node (graph seed) may omit `--conn`; later nodes need ≥ 1 edge. IDs must match `{PREFIX}-{NNN}` (doubles as a path-traversal guard).
 

@@ -44,7 +44,7 @@ node "$ATLAS" context <filepath> [dir]                     # infer feature from 
 node "$ATLAS" feature <nama> --paths a,b,c [dir]           # map path-prefix -> feature
 node "$ATLAS" update ID --status archived [dir]            # change status/summary/tags
 node "$ATLAS" update|delete --filter "type=task&status=done&tags=auto" [--dry-run] [dir]  # bulk by filter
-node "$ATLAS" prune [--days N] [--dry-run] [--force] [dir] # archive old/done/auto noise
+node "$ATLAS" prune [--days N] [--dry-run] [--force] [dir] # archive auto noise (any tag combo) + old done tasks
 node "$ATLAS" migrate [dir]                                # schema auto-migrate + backup
 node "$ATLAS" edit ID [dir]                                # open detail file in $EDITOR
 node "$ATLAS" cluster [dir]                                # group active nodes by topic
@@ -81,6 +81,22 @@ The CLI reads the files internally and returns only what you asked for. On a 10k
 | id | `{PREFIX}-{NNN}` format | `record` + `get` + `check` |
 | id_map / tags_index / node_count | no drift | `check` (fix: `rebuild`) |
 | duplicate id / broken edge / stale tags | — | `check` |
+
+## Quality gates (schema v6)
+
+Structure alone is not enough: a graph can be valid JSON and still be an
+unusable log dump. `check` now fails on placement, not just shape.
+
+| Gate | Rule | Fix |
+|---|---|---|
+| `quality-auto-ratio` | active nodes tagged `auto` > 25% = FAIL (> 10% = WARN) | `prune --days 30` |
+| `quality-anchor-fanout` | one node targeted by > 5% of edges = FAIL (min 10 edges) | anchor via `context <file>` |
+| `quality-summary` | summary is a `change:`/`verify:` log line without `nodes/{ID}.md` = FAIL | write one fact or add `--file` |
+| `quality-index-stopwords` | junk keys (`2>&1`, `\|`, `&&`, `TASK-001`) in `words_index` = FAIL | `atlas rebuild` |
+
+`record` rejects log-line summaries (`change: <path> (+a/-b) — edit via tool`,
+`verify: <cmd> passed`) unless `--file` carries the detail. The plugin no longer
+auto-records edits/bash; nodes are written deliberately by the agent.
 
 Corrupt shard: `query`/`get`/`recent`/`stat` skip it with a WARN; `check` reports it. Writes are serialized by a lock file, so concurrent AIs can't lose each other's records.
 
