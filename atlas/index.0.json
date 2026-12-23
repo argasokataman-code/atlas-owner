@@ -4,7 +4,7 @@
     {
       "id": "TASK-001",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:20:48",
       "tags": [
@@ -16,7 +16,7 @@
     {
       "id": "TASK-002",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:25:37",
       "tags": [
@@ -26,15 +26,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-003",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:26:01",
       "tags": [
@@ -44,15 +43,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-004",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:27:48",
       "tags": [
@@ -62,15 +60,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-005",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:28:02",
       "tags": [
@@ -80,15 +77,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-006",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:29:58",
       "tags": [
@@ -98,15 +94,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-007",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:30:36",
       "tags": [
@@ -116,15 +111,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-008",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:31:35",
       "tags": [
@@ -134,15 +128,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-009",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:35:43",
       "tags": [
@@ -152,15 +145,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-010",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:36:16",
       "tags": [
@@ -170,15 +162,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-011",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:39:28",
       "tags": [
@@ -188,15 +179,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-012",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:45:07",
       "tags": [
@@ -206,15 +196,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-013",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:47:02",
       "tags": [
@@ -224,15 +213,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-014",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:51:17",
       "tags": [
@@ -242,15 +230,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-015",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:52:02",
       "tags": [
@@ -260,15 +247,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-016",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "09:52:51",
       "tags": [
@@ -278,15 +264,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-017",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:01:50",
       "tags": [
@@ -296,15 +281,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-018",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:02:00",
       "tags": [
@@ -314,15 +298,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-019",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:03:22",
       "tags": [
@@ -332,15 +315,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-020",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:04:07",
       "tags": [
@@ -350,15 +332,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-021",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:06:02",
       "tags": [
@@ -368,15 +349,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-022",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:07:15",
       "tags": [
@@ -386,15 +366,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-023",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:08:09",
       "tags": [
@@ -404,15 +383,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-024",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:14:29",
       "tags": [
@@ -422,15 +400,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-025",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:15:03",
       "tags": [
@@ -440,15 +417,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-026",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:16:00",
       "tags": [
@@ -458,15 +434,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-027",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:22:34",
       "tags": [
@@ -476,15 +451,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-028",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:24:03",
       "tags": [
@@ -494,15 +468,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-029",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:25:27",
       "tags": [
@@ -512,15 +485,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-030",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:28:54",
       "tags": [
@@ -530,15 +502,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-031",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:29:03",
       "tags": [
@@ -548,15 +519,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-032",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:30:00",
       "tags": [
@@ -566,15 +536,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-033",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:38:32",
       "tags": [
@@ -584,15 +553,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-034",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:38:59",
       "tags": [
@@ -602,15 +570,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-035",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:39:04",
       "tags": [
@@ -620,15 +587,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-036",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:40:12",
       "tags": [
@@ -638,15 +604,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-037",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:47:06",
       "tags": [
@@ -656,15 +621,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-038",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:47:20",
       "tags": [
@@ -674,15 +638,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-039",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:47:32",
       "tags": [
@@ -692,15 +655,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-040",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:48:23",
       "tags": [
@@ -710,15 +672,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-041",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:48:53",
       "tags": [
@@ -728,15 +689,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-042",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:49:02",
       "tags": [
@@ -746,15 +706,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-043",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "10:51:06",
       "tags": [
@@ -764,8 +723,7 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
@@ -783,15 +741,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-044",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "11:01:34",
       "tags": [
@@ -801,15 +758,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-045",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "11:02:01",
       "tags": [
@@ -819,15 +775,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-046",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "11:02:39",
       "tags": [
@@ -837,15 +792,14 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     },
     {
       "id": "TASK-047",
       "type": "task",
-      "status": "done",
+      "status": "archived",
       "date": "2026-09-05",
       "time": "11:04:50",
       "tags": [
@@ -855,8 +809,7 @@
       "conn": [
         {
           "id": "TASK-001",
-          "type": "relates",
-          "raw": "TASK-001:relates"
+          "type": "relates"
         }
       ]
     }

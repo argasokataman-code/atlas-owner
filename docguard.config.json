@@ -1,17 +1,39 @@
 {
   "language": "en",
-  "documents": ["AGENTS.md", "README.md", "skill/SKILL.md"],
+  "documents": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "skill/SKILL.md"
+  ],
   "standardDoc": "docs/STANDARD.md",
-  "ruleDocs": ["docs/STANDARD.md"],
-  "exclude": ["atlas/**", "atlas-backup-*/**", "feedback-user/**"],
+  "ruleDocs": [
+    "docs/STANDARD.md"
+  ],
+  "exclude": [
+    "atlas/**",
+    "atlas-backup-*/**",
+    "feedback-user/**"
+  ],
   "header": {
-    "keys": { "date": "Date", "status": "Status", "owner": "Owner", "author": "Author", "classification": "Classification" },
+    "keys": {
+      "date": "Date",
+      "status": "Status",
+      "owner": "Owner",
+      "author": "Author",
+      "classification": "Classification"
+    },
     "required": [],
     "statusValues": null,
     "author": null,
     "classification": null,
     "classificationBanner": null
   },
-  "release": { "dir": null, "manifest": null },
-  "mermaid": { "required": [] }
+  "release": {
+    "dir": null,
+    "manifest": null
+  },
+  "mermaid": {
+    "required": []
+  }
 }

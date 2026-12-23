@@ -1,10 +1,11 @@
 {
-  "version": 1,
-  "updated": "2026-09-05",
+  "updated": "2026-12-23",
   "active_shard": 0,
   "node_count": 48,
   "seed_id": null,
-  "schema_version": 5,
+  "schema_version": 6,
   "migrated_at": "2026-09-05",
-  "next_seq": 32
+  "next_seq": 32,
+  "pruned_count": 46,
+  "last_prune_at": "2026-12-23"
 }

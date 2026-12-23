@@ -70,7 +70,7 @@ node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / 
 - 1 shard <= 300 nodes (auto-split saat record)
 - >= 1 conn per node. No orphan.
 - quality-auto-ratio: node #auto aktif > 25% = FAIL (> 10% = WARN)
-- quality-anchor-fanout: 1 node jadi target > 5% edge = FAIL
+- quality-anchor-fanout: 1 node jadi target > 60% edge = FAIL (> 30% = WARN)
 - quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
 - quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
 

@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in the CLI, plugin, or MCP server does not behave as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Paste the command and its output.
+      placeholder: |
+        node .../atlas.mjs check ./project
+        FAIL: ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: atlas-owner version
+      description: Output of `atlas --version` or the package.json version.
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: Output of `node --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - CLI (skill/scripts/atlas.mjs)
+        - Plugin (plugin/index.js)
+        - MCP server (plugin/mcp-server.js)
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Smallest sequence of commands that shows the problem on a fresh temp dir.

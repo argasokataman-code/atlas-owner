@@ -1,1 +1,86 @@
-{}
+{
+  "feature-complete": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "m1-m10": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "committed": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "parser": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "bulk": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "prune": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "migrate": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "perf": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "symbols": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "auto-record": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "features": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "cluster": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "mcp": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ],
+  "milestone": [
+    {
+      "id": "MILE-001",
+      "shard": 0
+    }
+  ]
+}

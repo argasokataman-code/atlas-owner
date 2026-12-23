@@ -1,6 +1,6 @@
 {
   "name": "atlas-owner",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Product Owner graph memory for any project. Modular auto-sharded JSON graph + CLI (init/record/query/get/check) + opencode enforce plugin. Scales to 10k nodes, zero dependencies.",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,8 @@
   },
   "files": [
     "AGENTS.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
     "docguard.config.json",
     "docs",
     "plugin",
@@ -39,6 +41,8 @@
     "check:docs": "node scripts/docguard.mjs",
     "check:index": "node scripts/docindex.mjs --check",
     "check:rules": "node scripts/rules-check.mjs",
-    "test": "node selftest.mjs"
+    "test": "node selftest.mjs",
+    "smoke:cli": "node scripts/smoke-cli.mjs",
+    "ci": "node scripts/smoke-cli.mjs && node scripts/docguard.mjs && node scripts/docindex.mjs --check && node scripts/rules-check.mjs && node selftest.mjs"
   }
 }
