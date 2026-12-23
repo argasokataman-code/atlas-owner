@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.3] - 2026-12-23
 
 - Node detail files live at `atlas/nodes/<fitur>/<ID>.md` (same feature slug as `features/`); flat `atlas/nodes/<ID>.md` is still read and migrated by `rebuild`.
 - New gate `nodes-fresh` in `check`: flat detail files, duplicate ids, or files for archived/unknown nodes fail until `atlas rebuild`.
