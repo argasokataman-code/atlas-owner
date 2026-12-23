@@ -1,85 +1,94 @@
-# Atlas Owner — Product Owner Graph Memory
+# Atlas Owner: Product Owner Graph Memory
 
-Persistent graph memory for any project, any AI. The AI remembers requirements, features, decisions, bugs, tasks, and gotchas like a real Product Owner — across sessions. Modular + auto-sharding + CLI-first = **scales to 10k+ nodes without eating your token budget**.
+Persistent graph memory for any project and any AI.
+The AI remembers requirements, features, decisions, bugs, tasks, and gotchas like a real Product Owner across sessions.
+The graph is modular and auto-sharded, and the CLI-first design scales to 10k+ nodes without eating the token budget.
 
-## Why it doesn't blow up tokens
+## 1. Why it doesn't blow up tokens
 
-- Nodes live in **auto-split shards** (`index.{n}.json`, 300 nodes each). No giant single file, no re-parse of everything per query.
-- The AI **never reads raw JSON**. It talks through the CLI (`query`/`get`), which reads files internally and returns only the matches. Context cost = size of the answer, not size of the memory.
-- **Enforced limits**: summary ≤ 140 chars, detail files ≤ 200 lines, shard ≤ 300 nodes, no orphan nodes, tags kept in sync. `atlas check` verifies.
-- **Structured query** by tags + keywords returns short one-line nodes (~30–90 tokens), not the whole graph.
+- Nodes live in **auto-split shards** (`index.{n}.json`, 300 nodes each).
+  There is no giant single file and no re-parse of everything per query.
+- The AI **never reads raw JSON**.
+  It talks through the CLI (`query`/`get`), which reads files internally and returns only the matches.
+  Context cost equals the answer size, not the memory size.
+- **Enforced limits** keep the graph lean: summary ≤ 140 chars, detail files ≤ 200 lines, shard ≤ 300 nodes, no orphan nodes, and tags in sync.
+  `atlas check` verifies all of them.
+- **Structured query** by tags and keywords returns short one-line nodes (~30-90 tokens), not the whole graph.
 
-## Performance
+## 2. Performance
 
-Measured on a graph of 300+ nodes, Apple Silicon, node v24:
+Measured on a graph of 300+ nodes, Apple Silicon, node v24.
 
 | Operation | CLI (node spawn) | MCP in-process | Speedup |
 |---|---|---|---|
-| `query` | ~54 ms/call | **~1.0 ms** | ~54× |
-| `get` | ~51 ms/call | **~0.8 ms** | ~64× |
-| `record` | ~55 ms/call | **~2.0 ms** | ~28× |
-| `scan` (100 paths) | ~70 ms | **~3 ms** | ~20× |
+| `query` | ~54 ms/call | ~1.0 ms | ~54× |
+| `get` | ~51 ms/call | ~0.8 ms | ~64× |
+| `record` | ~55 ms/call | ~2.0 ms | ~28× |
+| `scan` (100 paths) | ~70 ms | ~3 ms | ~20× |
 
-Per-call output: `query` ~89 tokens, `get` ~42 tokens, `recent` ~100 tokens, `stat` ~31 tokens (at 5000 nodes / 17 shards).
+Per-call output: `query` ~89 tokens, `get` ~42 tokens, `recent` ~100 tokens, `stat` ~31 tokens at 5000 nodes and 17 shards.
 
-Why MCP is fast: the CLI spawns a fresh node process per call (~50 ms startup dominates). The MCP server keeps **one** persistent node process and runs every command in-process. This is the difference between calling a REST API and calling a local function.
+MCP is fast because the CLI spawns a fresh node process per call, and startup dominates at ~50 ms.
+The MCP server keeps one persistent node process and runs every command in-process.
+That is the difference between calling a REST API and calling a local function.
 
-## The three interfaces
+## 3. The three interfaces
 
 | Interface | Use when | Latency |
 |---|---|---|
 | **CLI** (`atlas.mjs`) | scripts, cron, one-off shell | ~50 ms/call |
-| **Plugin** (`plugin/index.js`) | auto-scaffold `atlas/` + inject PROTOCOL on project load | — |
+| **Plugin** (`plugin/index.js`) | auto-scaffold `atlas/` and inject PROTOCOL on project load | - |
 | **MCP** (`plugin/mcp-server.js`) | agent tools inside opencode | ~1 ms/call |
 
-The plugin is passive (setup + instructions). The CLI and MCP are active (read/write the graph). Plugin + MCP run together: plugin scaffolds and injects PROTOCOL, MCP is what the agent calls during work. Both read/write the same `atlas/` folder.
+The plugin is passive: it runs setup and injects instructions.
+The CLI and MCP are active and read or write the graph.
+Plugin and MCP run together, and both read and write the same `atlas/` folder.
 
-## What you get
+## 4. What you get
 
-```
-atlas-owner/
-├── skill/SKILL.md            # opencode skill (PO behavior + protocol)
-├── skill/scripts/atlas.mjs   # CLI: init / record / query / get / update / scan / ...
-├── plugin/index.js           # opencode enforce plugin (auto-init + protocol injection)
-└── plugin/mcp-server.js      # MCP server: same commands as in-process tools
-```
+| Path | Purpose |
+|---|---|
+| `skill/SKILL.md` | opencode skill with PO behavior and protocol |
+| `skill/scripts/atlas.mjs` | CLI for `init`, `record`, `query`, `get`, `update`, `scan`, and the rest |
+| `plugin/index.js` | opencode enforce plugin with auto-init and protocol injection |
+| `plugin/mcp-server.js` | MCP server exposing the same commands as in-process tools |
 
-Installed into a project it creates:
+Installed into a project, it creates this layout:
 
-```
-your-project/
-└── atlas/
-    ├── manifest.json         # schema_version, active_shard, node_count, seed_id, next_seq, path_features
-    ├── index.{n}.json        # node shards (auto-split)
-    ├── id_map.json           # id -> shard (O(1) get, dup/conn checks)
-    ├── tags_index.json       # tag -> [{id, shard}]
-    ├── words_index.json      # word -> [{id, shard}] (query hint)
-    ├── symbol_index.json     # symbol -> [{id, shard}] (scan --symbols)
-    ├── features/<fitur>/*.md # per-feature node groupings
-    ├── nodes/{ID}.md         # optional per-node detail
-    ├── PROTOCOL.md           # always-in-context protocol
-    └── rules.md
-```
+| Path under `atlas/` | Purpose |
+|---|---|
+| `manifest.json` | `schema_version`, `active_shard`, `node_count`, `seed_id`, `next_seq`, `path_features` |
+| `index.{n}.json` | node shards (auto-split) |
+| `id_map.json` | id to shard map (O(1) get, dup/conn checks) |
+| `tags_index.json` | tag to `[{id, shard}]` map |
+| `words_index.json` | word to `[{id, shard}]` map (query hint) |
+| `symbol_index.json` | symbol to `[{id, shard}]` map (`scan --symbols`) |
+| `features/<fitur>/*.md` | per-feature node groupings |
+| `nodes/{ID}.md` | optional per-node detail |
+| `PROTOCOL.md` | always-in-context protocol |
+| `rules.md` | node and edge format rules |
 
-## Install
+## 5. Install
 
-### 0. npm (recommended)
+### 5.1 npm (recommended)
 
 ```bash
 npm install -g atlas-owner
 ```
 
-Installs the CLI to PATH. One command wires up opencode (MCP server + enforce plugin) globally:
+This installs the CLI to PATH.
+One command wires up opencode with the MCP server and the enforce plugin:
 
 ```bash
 atlas setup
-# restart opencode — atlas_query/atlas_get/... appear as MCP tools
+  # restart opencode — atlas_query/atlas_get/... appear as MCP tools
 ```
 
-Or wire it manually — the plugin and MCP server live inside the package, point opencode at the installed paths instead of a repo clone:
+Or wire it manually.
+The plugin and MCP server live inside the package, so point opencode at the installed paths instead of a repo clone.
 
 ```bash
-npm root -g   # e.g. /opt/homebrew/lib/node_modules
+npm root -g     # e.g. /opt/homebrew/lib/node_modules
 ```
 
 ```json
@@ -95,17 +104,17 @@ npm root -g   # e.g. /opt/homebrew/lib/node_modules
 }
 ```
 
-### 1. Skill (instructions)
+### 5.2 Skill (instructions)
 
 ```bash
 mkdir -p ~/.config/opencode/skills
 ln -s "$PWD/skill" ~/.config/opencode/skills/atlas-owner
-# or copy: cp -R skill ~/.config/opencode/skills/atlas-owner
+  # or copy: cp -R skill ~/.config/opencode/skills/atlas-owner
 ```
 
-### 2. Plugin (enforce + auto-scaffold)
+### 5.3 Plugin (enforce and auto-scaffold)
 
-Add to `~/.config/opencode/opencode.json` (or project `opencode.json`):
+Add this to `~/.config/opencode/opencode.json` or a project `opencode.json`:
 
 ```json
 {
@@ -114,17 +123,18 @@ Add to `~/.config/opencode/opencode.json` (or project `opencode.json`):
 }
 ```
 
-On project load the plugin:
+On project load the plugin does five things:
 
-- scaffolds `atlas/` automatically if neither `atlas/` nor legacy `memory/` exists,
-- injects `atlas/PROTOCOL.md` into project instructions so the protocol is always in context (**skipped when a legacy `memory/` exists, even if `atlas/` is also present**),
-- repairs a lost `PROTOCOL.md` when `atlas/` exists,
-- never touches legacy `memory/` folders,
+- scaffolds `atlas/` automatically if neither `atlas/` nor a legacy `memory/` exists;
+- injects `atlas/PROTOCOL.md` into project instructions so the protocol is always in context, skipped when a legacy `memory/` exists;
+- repairs a lost `PROTOCOL.md` when `atlas/` exists;
+- never touches legacy `memory/` folders;
 - never scaffolds into `$HOME`.
 
-### 3. MCP (fast in-process tools)
+### 5.4 MCP (fast in-memory tools)
 
-Same commands as the CLI but exposed as MCP tools (`atlas_query`, `atlas_get`, `atlas_record`, `atlas_scan`, …). Add to `opencode.json` (or just run `atlas setup`):
+The MCP server exposes the same commands as the CLI, but as MCP tools: `atlas_query`, `atlas_get`, `atlas_record`, `atlas_scan`, and others.
+Add this to `opencode.json`, or just run atlas setup:
 
 ```json
 {
@@ -140,7 +150,7 @@ Same commands as the CLI but exposed as MCP tools (`atlas_query`, `atlas_get`, `
 
 MCP tools: `atlas_query`, `atlas_get`, `atlas_recent`, `atlas_stat`, `atlas_scan`, `atlas_record`, `atlas_update`, `atlas_check`.
 
-### 4. CLI (any project)
+### 5.5 CLI (any project)
 
 ```bash
 alias atlas='node /abs/path/to/atlas-owner/skill/scripts/atlas.mjs'
@@ -166,7 +176,7 @@ atlas rebuild /path/to/project
 atlas check /path/to/project
 ```
 
-## Commands
+## 6. Commands
 
 | Command | What it does |
 |---|---|
@@ -177,8 +187,8 @@ atlas check /path/to/project
 | `get ID` | show one node (plus `nodes/{ID}.md` if present) |
 | `context <file>` | infer feature from a file path, list its nodes (top 10) |
 | `feature <nama>` | map path-prefix → feature (`--paths a,b` or `--remove-path p`) |
-| `update ID`\|`--filter F` | change `--status` / `--summary` / `--tags` (bulk by filter, `--dry-run`) |
-| `delete ID`\|`--filter F` | remove a node (`--force` strips incoming edges too; `--dry-run`) |
+| `update ID` or `--filter F` | change `--status` / `--summary` / `--tags` (bulk by filter, `--dry-run`) |
+| `delete ID` or `--filter F` | remove a node (`--force` strips incoming edges too; `--dry-run`) |
 | `prune` | archive old done tasks + any node tagged `auto` (`--days N` default 90, `--dry-run`, `--force`) |
 | `migrate` | run pending schema migrations (auto on load; v1→v6, backup `atlas-backup-*`) |
 | `edit ID` | open node detail file in `$EDITOR` (creates `nodes/{ID}.md` if absent) |
@@ -191,11 +201,13 @@ atlas check /path/to/project
 | `verify` | check + connector-integrity (dangling conn refs; exit 1 if any) |
 | `check` | integrity + limits + quality gate (v6: active auto ratio >25% FAIL / >10% WARN, anchor fanout >60% FAIL / >30% WARN, junk summary, index hygiene; `--strict` counts WARN as FAIL) |
 
-`--id` is optional — auto-generated as `{PREFIX}-{NNN}` from `--type`. First node (graph seed) may omit `--conn`; later nodes need ≥ 1 edge. IDs must match `{PREFIX}-{NNN}` (doubles as a path-traversal guard).
+`--id` is optional and auto-generated as `{PREFIX}-{NNN}` from `--type`.
+The first node is the graph seed and may omit `--conn`; later nodes need at least one edge.
+IDs must match `{PREFIX}-{NNN}`, which doubles as a path-traversal guard.
 
 Tuning shard size: `ATLAS_MAX_SHARD=500 atlas record ...`
 
-## Node types & classification
+## 7. Node types and classification
 
 requirement · feature · task · bug · decision · business · positive · negative · edge · pitfall
 
@@ -212,32 +224,35 @@ requirement · feature · task · bug · decision · business · positive · neg
 | edge | `EDGE-` | boundary case worth remembering |
 | pitfall | `PF-` | trap to avoid (not just a failure) |
 
-The AI picks the type against these criteria — and asks the user instead of guessing when a flow/insight is unclear.
+The AI picks the type against these criteria and asks the user when a flow or insight is unclear.
 
-`business` (`BUS-`) tracks the product's business state. When the business changes: `atlas update BUS-xxx --status archived` then record the new state with `--conn "BUS-xxx:led_to"` — the `led_to` chain is a queryable business timeline (when it changed, from what to what, why).
+`business` (`BUS-`) tracks the product's business state.
+When the business changes, run `atlas update BUS-xxx --status archived` and record the new state with `--conn "BUS-xxx:led_to"`.
+The `led_to` chain is a queryable business timeline: when it changed, from what to what, and why.
 
-## Edge (conn) types
+## 8. Edge (conn) types
 
 fixes · caused · led_to · relates · blocks · depends · contradicts · example_of · implements · satisfies
 
-## Status
+## 9. Status
 
 `active` (still relevant) · `done` / `fixed` (completed) · `open` (bug not fixed) · `archived` (no longer relevant)
 
-## Agent workflow
+## 10. Agent workflow
 
+```mermaid
+flowchart TD
+    A["Project load: plugin scaffolds atlas/ and injects PROTOCOL"] --> B["New large repo? atlas scan maps structure"]
+    B --> C["Before a task: atlas query with tags"]
+    C --> D["During work: atlas record with type, status, summary, conn"]
+    D --> E["Business changed? archive old BUS node with led_to"]
+    E --> F["Integrity check: atlas check"]
 ```
-1. On project load: plugin scaffolds atlas/ + injects PROTOCOL.
-2. New/large repo, no map yet?  atlas scan          # code-walk structure
-3. Before a task:               atlas query "<topic>" [--tags ...]
-4. During work:                 atlas record --type <T> --status <S> --summary "..." --conn "ID:relates"
-5. Business changed?            atlas update BUS-x --status archived
-6. Integrity check:             atlas check
-```
 
-Rule enforced by the skill + PROTOCOL: never re-propose what a `NEG-` or `DEC-` node already settled — query before proposing.
+Rule enforced by the skill and PROTOCOL: never re-propose what a `NEG-` or `DEC-` node already settled.
+Query before proposing.
 
-## Enforced limits
+## 11. Enforced limits
 
 | Limit | Value | Enforced by |
 |---|---|---|
@@ -248,14 +263,28 @@ Rule enforced by the skill + PROTOCOL: never re-propose what a `NEG-` or `DEC-` 
 | conn | no self-loop / duplicate | `record` + `check` |
 | id | `{PREFIX}-{NNN}` format | `record` + `get` + `check` |
 | id_map / tags_index / node_count | no drift | `check` (fix: `rebuild`) |
-| duplicates / broken edges / stale tags | — | `check` |
+| duplicates / broken edges / stale tags | - | `check` |
 
-Corrupt shards are skipped with a WARN by `query`/`get`/`recent`/`stat` and flagged by `check`. Writes are serialized by a lock file (stale locks auto-stolen after 5s), so concurrent AIs can't lose each other's records.
+Corrupt shards are skipped with a WARN by `query`, `get`, `recent`, and `stat`, and flagged by `check`.
+Writes are serialized by a lock file, and stale locks are auto-stolen after 5 seconds, so concurrent AIs cannot lose each other's records.
 
-## Requirements
+## 12. Requirements
 
-- Node ≥ 18 (zero runtime dependencies; stdlib only)
+- Node ≥ 18 with zero runtime dependencies; standard library only.
 
-## License
+## 13. Documentation gates
+
+This repo's own documents follow [docs/STANDARD.md](docs/STANDARD.md).
+A rule without a gate is decoration, so every rule in the standard names a gate from `scripts/docguard.mjs`.
+The generated map lives in [docs/INDEX.md](docs/INDEX.md).
+
+```bash
+node scripts/docguard.mjs
+node scripts/docindex.mjs --check
+node scripts/rules-check.mjs
+node selftest.mjs
+```
+
+## 14. License
 
 MIT

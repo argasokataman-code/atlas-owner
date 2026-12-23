@@ -13,9 +13,13 @@
     "atlas": "skill/scripts/atlas.mjs"
   },
   "files": [
-    "skill",
+    "AGENTS.md",
+    "docguard.config.json",
+    "docs",
     "plugin",
-    "AGENTS.md"
+    "scripts",
+    "selftest.mjs",
+    "skill"
   ],
   "keywords": [
     "opencode",
@@ -31,6 +35,10 @@
     "node": ">=18"
   },
   "scripts": {
-    "version": "node -e \"const fs=require('fs'),p='skill/scripts/atlas.mjs',v=process.env.npm_package_version;fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/^const VERSION = '[^']*'/m,'const VERSION = \\''+v+'\\''))\""
+    "version": "node -e \"const fs=require('fs'),p='skill/scripts/atlas.mjs',v=process.env.npm_package_version;fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/^const VERSION = '[^']*'/m,'const VERSION = \\''+v+'\\''))\"",
+    "check:docs": "node scripts/docguard.mjs",
+    "check:index": "node scripts/docindex.mjs --check",
+    "check:rules": "node scripts/rules-check.mjs",
+    "test": "node selftest.mjs"
   }
 }
