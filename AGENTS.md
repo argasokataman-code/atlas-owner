@@ -21,7 +21,7 @@ There is no build step and no test framework. Do not add dependencies.
 2. **Zero deps.** stdlib only (`node:fs`, `node:path`, `node:os`). Node ≥ 18.
 3. **Keep PROTOCOL in sync.** The `PROTOCOL.md` template is duplicated in `skill/scripts/atlas.mjs` and `plugin/index.js` (both marked `ponytail:`). Edit both together. It is injected into user projects — keep it short.
 4. **Enforced limits** (in `atlas.mjs` `LIMITS`): summary ≤ 140 chars, node file ≤ 200 lines, shard ≤ 300 nodes (auto-split; `ATLAS_MAX_SHARD` overrides). Never raise these silently.
-   **Quality gates** (schema v6): active `auto` nodes ≤ 25% (WARN > 10%), one node ≤ 5% of edges, no `change:`/`verify:` summary without `nodes/{ID}.md`, no junk keys in `words_index`. `record` rejects log-line summaries; plugin must not auto-record edits/bash.
+   **Quality gates** (schema v6): active `auto` nodes ≤ 25% (WARN > 10%), one node ≤ 60% of edges (WARN > 30%), no `change:`/`verify:` summary without `nodes/{ID}.md`, no junk keys in `words_index`. `record` rejects log-line summaries; plugin must not auto-record edits/bash.
 5. **Node types**: requirement, feature, task, bug, decision, positive, negative, edge, pitfall. **Status**: active, done, fixed, open, archived. **Conn types**: fixes, caused, led_to, relates, blocks, depends, contradicts, example_of, implements, satisfies.
 6. **Seed rule**: exactly one node may be edge-less (the graph seed). Orphans are an integrity error. Seed exemption is derived from the data in `check`, never trusted from `manifest.seed_id`.
 

@@ -90,7 +90,7 @@ unusable log dump. `check` now fails on placement, not just shape.
 | Gate | Rule | Fix |
 |---|---|---|
 | `quality-auto-ratio` | active nodes tagged `auto` > 25% = FAIL (> 10% = WARN) | `prune --days 30` |
-| `quality-anchor-fanout` | one node targeted by > 5% of edges = FAIL (min 10 edges) | anchor via `context <file>` |
+| `quality-anchor-fanout` | one node targeted by > 60% of edges = FAIL, > 30% = WARN (min 10 edges, active nodes only) | anchor via `context <file>` |
 | `quality-summary` | summary is a `change:`/`verify:` log line without `nodes/{ID}.md` = FAIL | write one fact or add `--file` |
 | `quality-index-stopwords` | junk keys (`2>&1`, `\|`, `&&`, `TASK-001`) in `words_index` = FAIL | `atlas rebuild` |
 

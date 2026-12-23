@@ -189,7 +189,7 @@ atlas check /path/to/project
 | `export` | dump full graph as JSON (backup / portability; `--file`, `--stats` for counts) |
 | `rebuild` | rebuild `id_map.json` + `tags_index.json` + `words_index.json` (fix drift) |
 | `verify` | check + connector-integrity (dangling conn refs; exit 1 if any) |
-| `check` | integrity + limits + quality gate (v6: auto ratio, anchor fanout, junk summary, index hygiene; `--strict` counts WARN as FAIL) |
+| `check` | integrity + limits + quality gate (v6: active auto ratio >25% FAIL / >10% WARN, anchor fanout >60% FAIL / >30% WARN, junk summary, index hygiene; `--strict` counts WARN as FAIL) |
 
 `--id` is optional — auto-generated as `{PREFIX}-{NNN}` from `--type`. First node (graph seed) may omit `--conn`; later nodes need ≥ 1 edge. IDs must match `{PREFIX}-{NNN}` (doubles as a path-traversal guard).
 

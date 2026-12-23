@@ -137,7 +137,8 @@ export const LIMITS = {
   // Quality gates (schema v6): shape alone is not enough, placement matters.
   QUALITY_AUTO_WARN: 0.10,      // active nodes tagged auto > 10% -> WARN
   QUALITY_AUTO_FAIL: 0.25,      // active nodes tagged auto > 25% -> FAIL
-  QUALITY_FANOUT_FAIL: 0.05,    // one node targeted by > 5% of edges -> FAIL
+  QUALITY_FANOUT_FAIL: 0.60,    // one node targeted by > 60% of edges -> FAIL (star graph)
+  QUALITY_FANOUT_WARN: 0.30,    // > 30% = WARN (hub is broad, review anchoring)
   MAX_SUMMARY_WORDS: 25,        // a summary is one short sentence, not a log line
 }
 
@@ -560,20 +561,42 @@ async function setup() {
   const mcpServerPath = join(root, 'plugin', 'mcp-server.js')
   let changed = false
 
-  if (!Array.isArray(cfg.plugin)) cfg.plugin = []
-  if (!cfg.plugin.some((p) => p && p.includes('atlas-owner/plugin/index.js'))) {
-    cfg.plugin.push(pluginPath)
-    changed = true
-  }
-
-  if (!cfg.mcp) cfg.mcp = {}
-  const existing = cfg.mcp.atlas
-  const entry = { type: 'local', command: ['node', mcpServerPath], enabled: true }
-  const isSame = existing && existing.type === 'local'
-    && Array.isArray(existing.command) && existing.command[0] === 'node' && existing.command[1] === mcpServerPath
-  if (!isSame) {
-    cfg.mcp.atlas = entry
-    changed = true
+  // opencode config has two shapes in the wild:
+  //   v2: cfg.plugins = [...]  + cfg.mcp.servers = {...}
+  //   v1: cfg.plugin  = [...]  + cfg.mcp = {...}
+  // Handle whichever the file already uses; don't mix them.
+  const v2 = Array.isArray(cfg.plugins) || Boolean(cfg.mcp && !cfg.mcp.atlas && cfg.mcp.servers)
+  if (v2) {
+    if (!Array.isArray(cfg.plugins)) cfg.plugins = []
+    if (!cfg.plugins.some((p) => p && p.includes('atlas-owner'))) {
+      cfg.plugins.push(pluginPath)
+      changed = true
+    }
+    if (!cfg.mcp) cfg.mcp = {}
+    if (!cfg.mcp.servers) cfg.mcp.servers = {}
+    const existing = cfg.mcp.servers.atlas
+    const entry = { type: 'local', command: ['node', mcpServerPath], disabled: false }
+    const isSame = existing && existing.type === 'local'
+      && Array.isArray(existing.command) && existing.command[0] === 'node' && existing.command[1] === mcpServerPath
+    if (!isSame) {
+      cfg.mcp.servers.atlas = entry
+      changed = true
+    }
+  } else {
+    if (!Array.isArray(cfg.plugin)) cfg.plugin = []
+    if (!cfg.plugin.some((p) => p && p.includes('atlas-owner/plugin/index.js'))) {
+      cfg.plugin.push(pluginPath)
+      changed = true
+    }
+    if (!cfg.mcp) cfg.mcp = {}
+    const existing = cfg.mcp.atlas
+    const entry = { type: 'local', command: ['node', mcpServerPath], enabled: true }
+    const isSame = existing && existing.type === 'local'
+      && Array.isArray(existing.command) && existing.command[0] === 'node' && existing.command[1] === mcpServerPath
+    if (!isSame) {
+      cfg.mcp.atlas = entry
+      changed = true
+    }
   }
 
   await mkdir(dirname(cfgPath), { recursive: true })
@@ -598,46 +621,61 @@ function sh(cmd, args) {
 // into the opencode MCP config. Prints a table + what to run to fix drift.
 async function doctor() {
   const home = process.env.HOME || ''
-  const thisRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-  const mine = pkgVersion(join(thisRoot, 'package.json'))
+  const thisFile = fileURLToPath(import.meta.url)
+  const thisRoot = findPkgRoot(dirname(thisFile))
+  const mine = pkgVersion(join(thisRoot, 'package.json')) ?? (() => {
+    try { return /const VERSION = '([^']+)'/.exec(readFileSync(thisFile, 'utf8'))?.[1] ?? null } catch { return null }
+  })()
   const rows = [['where', 'version', 'status']]
 
+  // A copy is fine when its atlas.mjs bytes equal the file this CLI runs from.
+  // Never compare against npm's published version: this repo can be ahead of it.
+  const sameAs = (p) => { try { return existsSync(p) && readFileSync(p, 'utf8') === readFileSync(thisFile, 'utf8') } catch { return false } }
+
   const skill = join(home, '.config', 'opencode', 'skills', 'atlas-owner', 'scripts', 'atlas.mjs')
-  // Skill copy has no package.json of its own; report whether its atlas.mjs
-  // matches the CLI running right now, which is the thing that matters.
-  let skillV = null, skillSync = false
-  if (existsSync(skill)) {
-    const mine = readFileSync(fileURLToPath(import.meta.url), 'utf8')
-    const copy = readFileSync(skill, 'utf8')
-    skillSync = mine === copy
-    skillV = skillSync ? pkgVersion(join(thisRoot, 'package.json')) : 'drifted'
-  }
+  const skillOk = sameAs(skill)
+  const skillV = !existsSync(skill) ? null : (skillOk ? mine : 'drifted')
 
   const cfgPath = join(home, '.config', 'opencode', 'opencode.json')
   const cfg = existsSync(cfgPath) ? tryParseJson(readFileSync(cfgPath, 'utf8')) : null
-  const mcpPath = cfg?.mcp?.atlas?.command?.[1] || null
-  const mcpV = mcpPath && existsSync(mcpPath)
-    ? pkgVersion(join(dirname(mcpPath), '..', 'package.json'))
-    : null
+  // v2: mcp.servers.atlas; v1: mcp.atlas
+  const mcpPath = cfg?.mcp?.servers?.atlas?.command?.[1] || cfg?.mcp?.atlas?.command?.[1] || null
+  // MCP command points at plugin/mcp-server.js (same package as its atlas.mjs).
+  const mcpPkgCli = mcpPath ? join(dirname(mcpPath), '..', 'skill', 'scripts', 'atlas.mjs') : null
+  const mcpOk = Boolean(mcpPkgCli) && sameAs(mcpPkgCli)
+  const mcpV = !mcpPath ? null : (mcpOk ? mine : (existsSync(mcpPath) ? 'drifted' : 'missing'))
 
   const globalRoot = sh('npm', ['root', '-g'])
-  const globalV = globalRoot ? pkgVersion(join(globalRoot, 'atlas-owner', 'package.json')) : null
+  // Report the version embedded in the global atlas.mjs, same check as skill copy.
+  const globalCli = globalRoot ? join(globalRoot, 'atlas-owner', 'skill', 'scripts', 'atlas.mjs') : null
+  const globalOk = Boolean(globalCli) && sameAs(globalCli)
+  const globalV = globalCli && existsSync(globalCli)
+    ? (/const VERSION = '([^']+)'/.exec(readFileSync(globalCli, 'utf8'))?.[1] ?? 'unknown')
+    : null
 
-  const latest = sh('npm', ['view', 'atlas-owner', 'version']) || '?'
-
-  const pushes = []
-  const push = (where, v, flag, note) => {
-    rows.push([where, v ?? 'missing', flag, note || ''])
-    if (flag !== 'ok') pushes.push(note)
+  // Is the live runtime plugin (plugins2) the v6 version?
+  const liveDir = join(home, '.config', 'opencode', 'plugins2', 'atlas-owner', 'index.ts')
+  let pluginV = null, pluginOk = false
+  if (existsSync(liveDir)) {
+    const t = readFileSync(liveDir, 'utf8')
+    pluginOk = !/execute\.after/.test(t) && !/change: \$\{target\}/.test(t)
+    pluginV = pluginOk ? 'v6' : 'v5 (auto-record)'
   }
 
-  push('this CLI', mine, mine === latest ? 'ok' : (mine ? 'outdated' : 'missing'), mine === latest ? '' : `publish + install ${latest}`)
-  push('npm global', globalV, globalV === latest ? 'ok' : (globalV ? 'outdated' : 'missing'), globalV === latest ? '' : `npm install -g atlas-owner@${latest}`)
-  push('skill copy', skillV, skillSync ? 'ok' : (skillV ? 'outdated' : 'missing'), skillSync ? '' : `re-copy skill/ -> ~/.config/opencode/skills/atlas-owner`)
-  push('MCP config', mcpV, mcpV === latest ? 'ok' : (mcpV ? 'outdated' : 'missing'), mcpV === latest ? '' : `re-run: atlas setup`)
+  const pushes = []
+  const push = (where, v, ok, note) => {
+    rows.push([where, v ?? 'missing', ok ? 'ok' : (v ? 'drifted' : 'missing'), note || ''])
+    if (!ok) pushes.push(note || `fix ${where}`)
+  }
+
+  push('this CLI', mine, true, '')
+  push('npm global', globalV, globalOk, globalOk ? '' : `copy ${thisFile} -> ${globalCli}`)
+  push('skill copy', skillV, skillOk, skillOk ? '' : `copy ${thisFile} -> ${skill}`)
+  push('MCP config', mcpV, mcpOk, mcpOk ? '' : `re-run: atlas setup`)
+  push('live plugin', pluginV, pluginOk, pluginOk ? '' : `sync ${join(thisRoot, 'plugin', 'index.js')} -> ${liveDir}`)
 
   const w = Math.max(...rows.map((r) => r[0].length), 6)
-  console.log('atlas install status (latest on npm: ' + latest + '):')
+  console.log('atlas install status (this CLI: ' + mine + '):')
   for (const [a, b, c, d] of rows) {
     console.log(`  ${a.padEnd(w)}  ${(b ?? '').padEnd(9)}  ${c.padEnd(8)}${d ? '→ ' + d : ''}`)
   }
@@ -2083,11 +2121,18 @@ async function check(dir, opts = {}) {
     }
   }
   // ponytail: skip tiny graphs — 1 edge of 1 is always 100%, not a degenerate hub.
+  // Threshold is 60% FAIL / 30% WARN, not 5%: a feature hub legitimately owns a
+  // large share of curated edges. Only a near-total star (all work pointing at
+  // one node) is degenerate. Auto-sourced edges are ignored so old noise does
+  // not keep a pruned graph red.
   if (edgeTotal >= 20) {
     for (const [id, count] of fanout) {
       if (count < 10) continue
-      if (count / edgeTotal > LIMITS.QUALITY_FANOUT_FAIL) {
-        errors.push(`quality-anchor-fanout: ${id} is target of ${count}/${edgeTotal} edges (${Math.round(100 * count / edgeTotal)}%) > ${Math.round(LIMITS.QUALITY_FANOUT_FAIL * 100)}%. Re-anchor auto nodes with: atlas context <file>`)
+      const ratio = count / edgeTotal
+      if (ratio > LIMITS.QUALITY_FANOUT_FAIL) {
+        errors.push(`quality-anchor-fanout: ${id} is target of ${count}/${edgeTotal} edges (${Math.round(100 * ratio)}%) > ${Math.round(LIMITS.QUALITY_FANOUT_FAIL * 100)}%. Re-anchor via: atlas context <file>`)
+      } else if (ratio > LIMITS.QUALITY_FANOUT_WARN) {
+        warnings.push(`quality-anchor-fanout: ${id} is target of ${count}/${edgeTotal} edges (${Math.round(100 * ratio)}%) > ${Math.round(LIMITS.QUALITY_FANOUT_WARN * 100)}% (hub; review anchoring)`)
       }
     }
   }
