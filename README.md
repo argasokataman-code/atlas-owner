@@ -64,7 +64,7 @@ Installed into a project, it creates this layout:
 | `words_index.json` | word to `[{id, shard}]` map (query hint) |
 | `symbol_index.json` | symbol to `[{id, shard}]` map (`scan --symbols`) |
 | `features/<fitur>/*.md` | per-feature node groupings |
-| `nodes/{ID}.md` | optional per-node detail |
+| `nodes/<fitur>/{ID}.md` | optional per-node detail, grouped by the same feature folder as `features/` (flat `nodes/{ID}.md` still read, migrated by `rebuild`) |
 | `PROTOCOL.md` | always-in-context protocol |
 | `rules.md` | node and edge format rules |
 
@@ -184,14 +184,14 @@ atlas check /path/to/project
 | `ingest` | read AGENTS.md/CLAUDE.md + `docs/**/*.md` + root `*.md` → knowledge nodes (rules→`NEG`, env→`DEC`) |
 | `record` | add a node (`--id` optional, auto `{PREFIX}-{NNN}`; `--file`, `--loc file:line`, `--commit hash`) |
 | `query` | search by keywords + `--tags` + `--limit` (default 5, max 20); `--compact`, `--all`, `--since N`, `--feature F`, `--features` |
-| `get ID` | show one node (plus `nodes/{ID}.md` if present) |
+| `get ID` | show one node (plus `nodes/<fitur>/{ID}.md` if present) |
 | `context <file>` | infer feature from a file path, list its nodes (top 10) |
 | `feature <nama>` | map path-prefix → feature (`--paths a,b` or `--remove-path p`) |
 | `update ID` or `--filter F` | change `--status` / `--summary` / `--tags` (bulk by filter, `--dry-run`) |
 | `delete ID` or `--filter F` | remove a node (`--force` strips incoming edges too; `--dry-run`) |
 | `prune` | archive old done tasks + any node tagged `auto` (`--days N` default 90, `--dry-run`, `--force`) |
 | `migrate` | run pending schema migrations (auto on load; v1→v6, backup `atlas-backup-*`) |
-| `edit ID` | open node detail file in `$EDITOR` (creates `nodes/{ID}.md` if absent) |
+| `edit ID` | open node detail file in `$EDITOR` (creates `nodes/<fitur>/{ID}.md` if absent) |
 | `recent` | newest nodes by timestamp (`--limit`, default 10) |
 | `stat` | one-line counts by type/status |
 | `scan` | code-walk the repo → feature/task nodes (`--target`, `--depth`, `--symbols`; idempotent) |

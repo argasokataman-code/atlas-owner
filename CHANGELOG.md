@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Node detail files live at `atlas/nodes/<fitur>/<ID>.md` (same feature slug as `features/`); flat `atlas/nodes/<ID>.md` is still read and migrated by `rebuild`.
+- New gate `nodes-fresh` in `check`: flat detail files, duplicate ids, or files for archived/unknown nodes fail until `atlas rebuild`.
+- `record --file`, summary overflow, `edit`, `get`, `delete`, `rebuild`, and `check` all resolve grouped and legacy flat detail paths.
+
 ## [0.9.2] - 2026-12-23
 
 - `features/` is now a derived view of active nodes: `rebuildFeatures` rewrites `atlas/features/<fitur>/` (index.md, BUGS.md, EDGES.md, ISSUES.md) on `record`, `update`, `delete`, `prune`, `feature --paths`, and `rebuild`.

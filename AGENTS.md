@@ -32,7 +32,7 @@ Do not add dependencies.
 - **Quality gates**: schema v6 enforces four checks in `check`.
    Active `auto` nodes stay at or below 25 percent, with WARN above 10 percent.
    One node stays at or below 60 percent of edges, with WARN above 30 percent.
-   A `change:` or `verify:` summary needs a `nodes/{ID}.md` detail file, and `words_index.json` rejects junk keys.
+   A `change:` or `verify:` summary needs a `nodes/<fitur>/{ID}.md` detail file, and `words_index.json` rejects junk keys.
    `record` rejects log-line summaries, and the plugin never auto-records edits or bash.
 - **Node types**: requirement, feature, task, bug, decision, positive, negative, edge, pitfall.
 - **Statuses**: active, done, fixed, open, archived.

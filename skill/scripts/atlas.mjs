@@ -223,6 +223,7 @@ node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / 
 - quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
 - quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
 - features-fresh: atlas/features/<fitur>/*.md = proyeksi node aktif (auto ditulis ulang tiap record/update/delete/prune); basi/ada node archived = FAIL (fix: atlas rebuild)
+- nodes-fresh: detail file di atlas/nodes/<fitur>/<ID>.md ikut folder fitur yang sama; file archived/yatim = FAIL (fix: atlas rebuild)
 
 ## PO behavior
 Never re-propose what a NEG- or DEC- node already settled. Check the graph
@@ -240,6 +241,7 @@ const RULES = `# Atlas Rules
 - Quality: no \`change:\`/\`verify:\` log-line summaries, no single-anchor fanout, #auto <= 25% of active nodes.
 - Anchor auto/agent nodes via \`atlas context <file>\`, never id_map[0].
 - \`atlas/features/<fitur>/\` is derived: rebuilt from active nodes on every mutation; never hand-edit, run \`atlas rebuild\` if \`check\` reports \`features-fresh\`.
+- Detail files live at \`atlas/nodes/<fitur>/<ID>.md\` (same feature slug as features/); flat \`atlas/nodes/<ID>.md\` is legacy and migrated by \`atlas rebuild\`.
 
 ## Types: ${TYPES.join(', ')}
 ## Status: ${STATUSES.join(', ')}
@@ -819,15 +821,13 @@ async function record(dir, opts) {
     // Over-long summary: store the full text as the node's detail file so
     // nothing is lost. Truncate the stored summary so check stays green.
     if (overflow) {
-      await mkdir(join(dir, 'nodes'), { recursive: true })
-      await writeFile(join(dir, 'nodes', `${id}.md`), overflow + '\n')
+      await writeNodeDetail(dir, man, node, overflow + '\n')
     }
 
-    // Copy the detail file into nodes/{ID}.md so `get` can show it. The file
+    // Copy the detail file into nodes/<feature>/{ID}.md so `get` can show it. The file
     // may live outside atlas/ (project root) but never outside the project.
     if (filePath) {
-      await mkdir(join(dir, 'nodes'), { recursive: true })
-      await writeFile(join(dir, 'nodes', `${id}.md`), await readFile(filePath, 'utf8'))
+      await writeNodeDetail(dir, man, node, await readFile(filePath, 'utf8'))
     }
 
     // M6a: features/ is derived from active nodes; rebuild the whole view so
@@ -961,7 +961,114 @@ async function listFeatureFiles(dir) {
 
 async function syncFeatures(dir, manifest) {
   const { nodes } = await allNodes(dir, manifest)
-  return rebuildFeatures(dir, manifest, nodes)
+  const feat = await rebuildFeatures(dir, manifest, nodes)
+  const det = await syncNodeDetails(dir, manifest, nodes)
+  return { ...feat, detailMoved: det.moved, detailRemoved: det.removed }
+}
+
+// Detail file location for a node: atlas/nodes/<feature>/<ID>.md when grouped,
+// else legacy flat atlas/nodes/<ID>.md. Read paths check flat first (backwards
+// compatible), then scan one-level subdirectories.
+function nodeDetailFlat(dir, id) {
+  return join(dir, 'nodes', `${id}.md`)
+}
+
+async function findNodeDetail(dir, id, manifest) {
+  const flat = nodeDetailFlat(dir, id)
+  if (existsSync(flat)) return flat
+  if (manifest) {
+    const { nodes } = await allNodes(dir, manifest)
+    const node = nodes.find((n) => n && n.id === id)
+    if (node) {
+      const grouped = join(dir, 'nodes', featureName(node, manifest), `${id}.md`)
+      if (existsSync(grouped)) return grouped
+    }
+  }
+  const root = join(dir, 'nodes')
+  if (existsSync(root)) {
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const cand = join(root, entry.name, `${id}.md`)
+      if (existsSync(cand)) return cand
+    }
+  }
+  return flat
+}
+
+// List every .md detail file under atlas/nodes, flat or one level deep.
+// Returns { id -> absolutePath, rel } for check/rebuild.
+async function listNodeDetailFiles(dir) {
+  const root = join(dir, 'nodes')
+  const out = []
+  if (!existsSync(root)) return out
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.md')) {
+      out.push({ id: entry.name.replace(/\.md$/, ''), rel: entry.name, abs: join(root, entry.name), grouped: false })
+    } else if (entry.isDirectory()) {
+      for (const f of await readdir(join(root, entry.name))) {
+        if (!f.endsWith('.md')) continue
+        out.push({ id: f.replace(/\.md$/, ''), rel: `${entry.name}/${f}`, abs: join(root, entry.name, f), grouped: true })
+      }
+    }
+  }
+  return out
+}
+
+// Move every detail file into atlas/nodes/<feature>/<ID>.md (or back to flat
+// when the node is archived/unknown). Returns counts; only rewrites when drift.
+async function syncNodeDetails(dir, manifest, nodes) {
+  const root = join(dir, 'nodes')
+  await mkdir(root, { recursive: true })
+  const byId = new Map((nodes || []).map((n) => [n.id, n]))
+  const existing = await listNodeDetailFiles(dir)
+  let moved = 0, kept = 0, removed = 0
+  for (const e of existing) {
+    const node = byId.get(e.id)
+    if (!node || node.status === 'archived') {
+      await rm(e.abs, { force: true })
+      removed++
+      if (e.grouped) {
+        const parent = dirname(e.abs)
+        if ((await readdir(parent)).length === 0) await rm(parent, { recursive: true, force: true })
+      }
+      continue
+    }
+    const target = join(root, featureName(node, manifest), `${e.id}.md`)
+    if (resolve(e.abs) === resolve(target)) { kept++; continue }
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, await readFile(e.abs, 'utf8'))
+    await rm(e.abs, { force: true })
+    if (e.grouped) {
+      const parent = dirname(e.abs)
+      if ((await readdir(parent)).length === 0) await rm(parent, { recursive: true, force: true })
+    }
+    moved++
+  }
+  // drop empty feature subdirs left behind
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const p = join(root, entry.name)
+    if ((await readdir(p)).length === 0) await rm(p, { recursive: true, force: true })
+  }
+  return { moved, kept, removed }
+}
+
+// Write a detail file at its canonical grouped path.
+async function writeNodeDetail(dir, manifest, nodeOrId, content) {
+  const node = typeof nodeOrId === 'string' ? null : nodeOrId
+  const id = typeof nodeOrId === 'string' ? nodeOrId : nodeOrId.id
+  let target = nodeDetailFlat(dir, id)
+  if (manifest) {
+    if (node) target = join(dir, 'nodes', featureName(node, manifest), `${id}.md`)
+    else {
+      const { nodes } = await allNodes(dir, manifest)
+      const found = nodes.find((n) => n && n.id === id)
+      if (found) target = join(dir, 'nodes', featureName(found, manifest), `${id}.md`)
+    }
+  }
+  await mkdir(dirname(target), { recursive: true })
+  await writeFile(target, content)
+  return target
 }
 
 // `atlas feature <name> --paths a,b | --remove-path p [dir]`: maintain the
@@ -1167,7 +1274,7 @@ async function wordCandidates(dir, manifest, words, index) {
 const clampLimit = (raw, def, max) => Math.max(0, Math.min(parseInt(raw, 10) || def, max))
 
 function printNode(dir, n) {
-  const hasFile = existsSync(join(dir, 'nodes', `${n.id}.md`)) ? ' +md' : ''
+  const hasFile = existsSync(join(dir, 'nodes', `${n.id}.md`)) || existsSync(join(dir, 'nodes', featureName(n, null), `${n.id}.md`)) ? ' +md' : ''
   console.log(`[${n.id}] ${n.type}/${n.status} #${(n.tags || []).join('#')} — ${n.summary}${hasFile}`)
 }
 
@@ -1273,9 +1380,10 @@ async function get(dir, opts) {
   console.log(`conn:    ${(n.conn || []).map((c) => `${c.id}:${c.type}`).join(', ')}`)
   if (n.loc) console.log(`loc:     ${n.loc}`)
   if (n.commit) console.log(`commit:  ${n.commit}`)
-  const f = join(dir, 'nodes', `${n.id}.md`)
+  const f = await findNodeDetail(dir, n.id, manifest)
   if (existsSync(f)) {
-    console.log(`\n--- nodes/${n.id}.md ---`)
+    const rel = relative(dir, f).replaceAll('\\', '/')
+    console.log(`\n--- ${rel} ---`)
     console.log((await readFile(f, 'utf8')).trim())
   }
 }
@@ -1324,7 +1432,8 @@ async function rebuild(dir) {
     man.node_count = nodes.length
     await saveManifest(dir, man)
     const feat = await rebuildFeatures(dir, man, nodes)
-    console.log(`rebuilt id_map.json (${Object.keys(idMap).length} ids) + tags_index.json (${Object.keys(tags).length} tags) + words_index.json (${Object.keys(wordsIndex).length} words) + features/ (${feat.features} folder(s), ${feat.changed} file(s) updated)`)
+    const det = await syncNodeDetails(dir, man, nodes)
+    console.log(`rebuilt id_map.json (${Object.keys(idMap).length} ids) + tags_index.json (${Object.keys(tags).length} tags) + words_index.json (${Object.keys(wordsIndex).length} words) + features/ (${feat.features} folder(s), ${feat.changed} file(s) updated) + nodes/ (${det.moved} moved, ${det.kept} kept, ${det.removed} removed)`)
   })
 }
 
@@ -1857,8 +1966,8 @@ async function deleteNode(dir, opts) {
       for (const t of targets) removeNodeFromWords(wIdx, t)
       await saveWordsIndex(dir, wIdx)
     }
-    // Remove detail files.
-    for (const t of targets) await rm(join(dir, 'nodes', `${t}.md`), { force: true })
+    // Remove detail files (flat or grouped).
+    for (const t of targets) { const p = await findNodeDetail(dir, t, man); await rm(p, { force: true }) }
     // Fix node_count.
     man.node_count = Math.max(0, man.node_count - targets.length)
     await saveManifest(dir, man)
@@ -1956,10 +2065,10 @@ async function edit(dir, opts) {
   const { nodes } = await allNodes(dir, manifest)
   const node = nodes.find((x) => x.id === id)
   if (!node) { fail(`FAIL: node ${id} not found`); return }
-  const filePath = join(dir, 'nodes', `${id}.md`)
-  await mkdir(join(dir, 'nodes'), { recursive: true })
+  let filePath = await findNodeDetail(dir, id, manifest)
   if (!existsSync(filePath)) {
-    await writeFile(filePath, `# ${id}\n\n${node.summary}\n`)
+    await writeNodeDetail(dir, manifest, node, `# ${id}\n\n${node.summary}\n`)
+    filePath = await findNodeDetail(dir, id, manifest)
   }
   const editor = process.env.EDITOR || (existsSync('/usr/bin/vi') ? 'vi' : 'nano')
   const r = spawnSync(editor, [filePath], { stdio: 'inherit' })
@@ -2130,16 +2239,19 @@ async function check(dir, opts = {}) {
 
   if (manifest.node_count !== all.length) errors.push(`manifest.node_count=${manifest.node_count}, actual ${all.length}. Run: atlas rebuild`)
 
-  let nodeFiles = []
-  try { nodeFiles = await readdir(join(dir, 'nodes')) } catch { /* ENOENT */ }
-  for (const f of nodeFiles) {
-    if (!f.endsWith('.md')) continue
-    const id = f.replace(/\.md$/, '')
-    if (!ids.has(id)) errors.push(`node file ${f}: id not in index`)
-    const st = await statFile(join(dir, 'nodes', f))
+  const nodeDetailFiles = await listNodeDetailFiles(dir)
+  const nodeFiles = nodeDetailFiles.map((e) => e.rel)
+  const detailById = new Map()
+  for (const e of nodeDetailFiles) {
+    if (detailById.has(e.id)) errors.push(`node file ${e.rel}: duplicate detail for ${e.id}`)
+    detailById.set(e.id, e)
+  }
+  for (const e of nodeDetailFiles) {
+    if (!ids.has(e.id)) errors.push(`node file ${e.rel}: id not in index`)
+    const st = await statFile(e.abs)
     if (st.size === 0) continue
-    const lines = (await readFile(join(dir, 'nodes', f), 'utf8')).trimEnd().split('\n').length
-    if (lines > LIMITS.MAX_MD_LINES) errors.push(`${f}: ${lines} lines > ${LIMITS.MAX_MD_LINES}`)
+    const lines = (await readFile(e.abs, 'utf8')).trimEnd().split('\n').length
+    if (lines > LIMITS.MAX_MD_LINES) errors.push(`${e.rel}: ${lines} lines > ${LIMITS.MAX_MD_LINES}`)
   }
 
   for (let n = 0; n <= manifest.active_shard; n++) {
@@ -2196,7 +2308,7 @@ async function check(dir, opts = {}) {
   for (const n of active) {
     if (typeof n.summary !== 'string') continue
     if (!JUNK_SUMMARY_RE.test(n.summary)) continue
-    const hasDetail = nodeFiles.includes(`${n.id}.md`)
+    const hasDetail = detailById.has(n.id)
     if (!hasDetail) junk.push(n.id)
   }
   if (junk.length) {
@@ -2239,6 +2351,20 @@ async function check(dir, opts = {}) {
     errors.push(`features-fresh: features/ is out of date (${featDiffs.length} file(s): ${featDiffs.slice(0, 3).join(', ')}). Run: atlas rebuild`)
   }
 
+  // nodes-fresh: detail files under atlas/nodes/ must be grouped as
+  // nodes/<feature>/<ID>.md for active nodes, and archived/unknown ids must
+  // not keep a detail file. `atlas rebuild` migrates/removes them.
+  const detailDiffs = []
+  for (const e of nodeDetailFiles) {
+    const node = active.find((n) => n && n.id === e.id)
+    if (!node) { detailDiffs.push(`${e.rel} (archived/unknown)`); continue }
+    const want = `${featureName(node, manifest)}/${e.id}.md`
+    if (e.rel !== want) detailDiffs.push(`${e.rel} -> ${want}`)
+  }
+  if (detailDiffs.length) {
+    errors.push(`nodes-fresh: atlas/nodes is out of date (${detailDiffs.length} file(s): ${detailDiffs.slice(0, 3).join(', ')}). Run: atlas rebuild`)
+  }
+
   // Pending quality findings are WARN when --strict is off, FAIL when on.
   const failCount = errors.length + (opts?.strict ? warnings.length : 0)
   if (warnings.length) {
@@ -2252,7 +2378,7 @@ async function check(dir, opts = {}) {
     if (opts.strict) for (const w of warnings) console.error(`  - ${w}`)
     process.exitCode = 1
   } else {
-    console.log(`OK: ${all.length} nodes across ${manifest.active_shard + 1} shard(s), ${Object.keys(tagsIndex).length} tags, ${nodeFiles.filter((f) => f.endsWith('.md')).length} node file(s), schema=${schemaOf(manifest)}`)
+    console.log(`OK: ${all.length} nodes across ${manifest.active_shard + 1} shard(s), ${Object.keys(tagsIndex).length} tags, ${nodeFiles.length} node file(s), schema=${schemaOf(manifest)}`)
   }
 }
 

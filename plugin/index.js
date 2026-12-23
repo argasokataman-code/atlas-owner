@@ -74,6 +74,7 @@ node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / 
 - quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
 - quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
 - features-fresh: atlas/features/<fitur>/*.md = proyeksi node aktif (auto ditulis ulang tiap record/update/delete/prune); basi/ada node archived = FAIL (fix: atlas rebuild)
+- nodes-fresh: detail file di atlas/nodes/<fitur>/<ID>.md ikut folder fitur yang sama; file archived/yatim = FAIL (fix: atlas rebuild)
 
 ## PO behavior
 Never re-propose what a NEG- or DEC- node already settled. Check the graph
@@ -91,6 +92,7 @@ const RULES = `# Atlas Rules
 - Quality: no \`change:\`/\`verify:\` log-line summaries, no single-anchor fanout, #auto <= 25% of active nodes.
 - Anchor auto/agent nodes via \`atlas context <file>\`, never id_map[0].
 - \`atlas/features/<fitur>/\` is derived: rebuilt from active nodes on every mutation; never hand-edit, run \`atlas rebuild\` if \`check\` reports \`features-fresh\`.
+- Detail files live at \`atlas/nodes/<fitur>/<ID>.md\` (same feature slug as features/); flat \`atlas/nodes/<ID>.md\` is legacy and migrated by \`atlas rebuild\`.
 
 ## Types: requirement, feature, task, bug, decision, business, positive, negative, edge, pitfall
 ## Status: active, done, fixed, open, archived

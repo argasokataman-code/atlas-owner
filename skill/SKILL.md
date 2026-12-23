@@ -23,7 +23,7 @@ The AI never reads raw index files and always talks through the CLI, so context 
 | `words_index.json` | word to `[{id, shard}]` map (query candidate hint) |
 | `symbol_index.json` | symbol to `[{id, shard}]` map (`scan --symbols`) |
 | `features/<fitur>/*.md` | per-feature node groupings (derived from active nodes; rebuilt on every mutation, checked by `features-fresh`) |
-| `nodes/{ID}.md` | optional per-node detail, max 200 lines |
+| `nodes/<fitur>/{ID}.md` | optional per-node detail grouped by feature folder (same as `features/`), max 200 lines; flat `nodes/{ID}.md` is legacy |
 | `PROTOCOL.md` | retrieval rules injected into context by the plugin |
 | `rules.md` | node and edge format rules |
 
@@ -38,7 +38,7 @@ ATLAS=$(command -v atlas || echo "$HOME/.config/opencode/skills/atlas-owner/scri
 node "$ATLAS" init [dir]                                   # scaffold
 node "$ATLAS" record --id TASK-003 --type task --status done \
     --tags seo,router --summary "max 140 chars" \
-    --conn "BUG-001:fixes,DEC-002:led_to" [--file nodes/TASK-003.md] [--loc file:line] [--commit hash] [dir]
+    --conn "BUG-001:fixes,DEC-002:led_to" [--file nodes/<fitur>/TASK-003.md] [--loc file:line] [--commit hash] [dir]
 node "$ATLAS" query "keywords" [--tags a,b] [--limit 5] [--compact] [--all] [--since N] [--feature F] [--features] [dir]
 node "$ATLAS" recent [--limit 10] [dir]                    # newest nodes
 node "$ATLAS" get ID [dir]
@@ -97,7 +97,8 @@ Structure alone is not enough, because a graph can be valid JSON and still be an
 |---|---|---|
 | `quality-auto-ratio` | active nodes tagged `auto` above 25% = FAIL, above 10% = WARN | `prune --days 30` |
 | `quality-anchor-fanout` | one node targeted by above 60% of edges = FAIL, above 30% = WARN (min 10 edges, active nodes only) | anchor via `context <file>` |
-| `quality-summary` | a `change:` or `verify:` log line without `nodes/{ID}.md` = FAIL | write one fact or add `--file` |
+| `quality-summary` | a `change:` or `verify:` log line without `nodes/<fitur>/{ID}.md` = FAIL | write one fact or add `--file` |
+| `nodes-fresh` | detail file not under `nodes/<fitur>/<ID>.md` or archived/orphan = FAIL | `atlas rebuild` |
 | `quality-index-stopwords` | junk keys such as `2>&1`, `\\|`, `&&`, `TASK-001` in `words_index` = FAIL | `atlas rebuild` |
 
 `record` rejects log-line summaries like `change: <path> (+a/-b) edit via tool` and `verify: <cmd> passed` unless `--file` carries the detail.
@@ -171,8 +172,8 @@ Tuning: `ATLAS_MAX_SHARD=500` overrides the shard size.
 Record a node in the same change that did the work, with at least one node per significant work.
 
 - Run `atlas record --type <type> --status <status> --tags a,b --summary "≤140 chars" --conn "ID:type,..."`.
-- Add `--file nodes/{ID}.md` when detail exceeds the summary and keep it at 200 lines or fewer.
-  A summary longer than 140 chars is auto-truncated and the full text moves to `nodes/{ID}.md`, so nothing is lost.
+- Add `--file nodes/<fitur>/{ID}.md` when detail exceeds the summary and keep it at 200 lines or fewer; `nodes-fresh` in `check` fails when a detail file sits flat or belongs to an archived node.
+  A summary longer than 140 chars is auto-truncated and the full text moves to `nodes/<fitur>/{ID}.md`, so nothing is lost.
 - A decision or architecture choice becomes a `decision` node, and a bug found becomes a `bug` node.
 - When business changes, archive the old `BUS-` node and record the new one with `--conn "old:led_to"`.
 - The CLI keeps shards, `tags_index`, and auto-IDs in sync, and `atlas check` verifies the result.
@@ -188,7 +189,7 @@ Record a node in the same change that did the work, with at least one node per s
 - Record current business state as a `BUS-` node with `--tags biz,model` and status `active`: pricing, margin, segments, KPIs, partnerships.
 - When business changes, run `atlas update BUS-xxx --status archived` and record the new state with `--conn "BUS-xxx:led_to"`.
   The `led_to` chain is the business timeline, and `atlas query "biz" --tags biz` or `atlas recent` shows when and why it changed.
-- Keep a detail file (`--file nodes/BUS-xxx.md`, 200 lines or fewer) for numbers that exceed the summary, and link to source documents inside it.
+- Keep a detail file (`--file nodes/<fitur>/BUS-xxx.md`, 200 lines or fewer) for numbers that exceed the summary, and link to source documents inside it.
 
 ## 12. Install
 
