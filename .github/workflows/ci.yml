@@ -21,6 +21,7 @@ jobs:
       - run: node --check plugin/index.js
       - run: node --check plugin/mcp-server.js
       - run: node scripts/smoke-cli.mjs
+      - run: node scripts/smoke-features.mjs
       - run: node scripts/docguard.mjs
       - run: node scripts/docindex.mjs --check
       - run: node scripts/rules-check.mjs

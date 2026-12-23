@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2] - 2026-12-23
+
+- `features/` is now a derived view of active nodes: `rebuildFeatures` rewrites `atlas/features/<fitur>/` (index.md, BUGS.md, EDGES.md, ISSUES.md) on `record`, `update`, `delete`, `prune`, `feature --paths`, and `rebuild`.
+- New gate `features-fresh` in `check`: missing, stale, or extra files under `features/` fail until `atlas rebuild`.
+- `featureName`/`featureSlug`: feature comes from path prefix mapping when present, else first non-`auto` tag, else first summary word; folder names are slugified.
+- `scripts/smoke-features.mjs`: proves folder creation, archive/delete cleanup, and the features-fresh gate.
+- Repo + titiplapak atlas graphs rebuilt so 100 percent of active nodes are grouped in feature folders.
+
 ## [0.9.1] - 2026-12-23
 
 - CI workflow on Node 18, 20, 22, 24 (`.github/workflows/ci.yml`).

@@ -73,6 +73,7 @@ node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / 
 - quality-anchor-fanout: 1 node jadi target > 60% edge = FAIL (> 30% = WARN)
 - quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
 - quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
+- features-fresh: atlas/features/<fitur>/*.md = proyeksi node aktif (auto ditulis ulang tiap record/update/delete/prune); basi/ada node archived = FAIL (fix: atlas rebuild)
 
 ## PO behavior
 Never re-propose what a NEG- or DEC- node already settled. Check the graph
@@ -89,6 +90,7 @@ const RULES = `# Atlas Rules
 - summary <= 140 chars. node files <= 200 lines.
 - Quality: no \`change:\`/\`verify:\` log-line summaries, no single-anchor fanout, #auto <= 25% of active nodes.
 - Anchor auto/agent nodes via \`atlas context <file>\`, never id_map[0].
+- \`atlas/features/<fitur>/\` is derived: rebuilt from active nodes on every mutation; never hand-edit, run \`atlas rebuild\` if \`check\` reports \`features-fresh\`.
 
 ## Types: requirement, feature, task, bug, decision, business, positive, negative, edge, pitfall
 ## Status: active, done, fixed, open, archived

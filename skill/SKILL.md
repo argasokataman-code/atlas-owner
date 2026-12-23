@@ -22,7 +22,7 @@ The AI never reads raw index files and always talks through the CLI, so context 
 | `tags_index.json` | tag to `[{id, shard}]` map |
 | `words_index.json` | word to `[{id, shard}]` map (query candidate hint) |
 | `symbol_index.json` | symbol to `[{id, shard}]` map (`scan --symbols`) |
-| `features/<fitur>/*.md` | per-feature node groupings |
+| `features/<fitur>/*.md` | per-feature node groupings (derived from active nodes; rebuilt on every mutation, checked by `features-fresh`) |
 | `nodes/{ID}.md` | optional per-node detail, max 200 lines |
 | `PROTOCOL.md` | retrieval rules injected into context by the plugin |
 | `rules.md` | node and edge format rules |
@@ -54,7 +54,7 @@ node "$ATLAS" export --stats [dir]                         # dump graph / counts
 node "$ATLAS" verify [dir]                                 # check + dangling-conn integrity
 node "$ATLAS" stat [dir]                                   # one-line counts
 node "$ATLAS" scan [dir] [--symbols]                       # code-walk map (idempotent)
-node "$ATLAS" rebuild [dir]                                # fix id_map/tags/words drift
+node "$ATLAS" rebuild [dir]                                # fix id_map/tags/words/features drift
 node "$ATLAS" doctor                                       # version drift check
 node "$ATLAS" check [dir]                                  # integrity + limits
 ```

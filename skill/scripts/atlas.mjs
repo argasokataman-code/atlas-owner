@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // Single source of truth for the CLI version. Keep in sync with
 // package.json — the preversion script updates it on `npm version`.
-const VERSION = '0.9.1'
+const VERSION = '0.9.2'
 
 // Data-schema version, separate from the package VERSION. Bump when the
 // atlas/ JSON structure changes; MIGRATIONS carry the upgrade steps.
@@ -222,6 +222,7 @@ node <atlas> migrate | edit ID | rebuild | export --stats | verify   # schema / 
 - quality-anchor-fanout: 1 node jadi target > 60% edge = FAIL (> 30% = WARN)
 - quality-summary: summary log-line tanpa nodes/{ID}.md = FAIL
 - quality-index-stopwords: key sampah di words_index = FAIL (fix: atlas rebuild)
+- features-fresh: atlas/features/<fitur>/*.md = proyeksi node aktif (auto ditulis ulang tiap record/update/delete/prune); basi/ada node archived = FAIL (fix: atlas rebuild)
 
 ## PO behavior
 Never re-propose what a NEG- or DEC- node already settled. Check the graph
@@ -238,6 +239,7 @@ const RULES = `# Atlas Rules
 - summary <= ${LIMITS.MAX_SUMMARY_CHARS} chars. node files <= ${LIMITS.MAX_MD_LINES} lines.
 - Quality: no \`change:\`/\`verify:\` log-line summaries, no single-anchor fanout, #auto <= 25% of active nodes.
 - Anchor auto/agent nodes via \`atlas context <file>\`, never id_map[0].
+- \`atlas/features/<fitur>/\` is derived: rebuilt from active nodes on every mutation; never hand-edit, run \`atlas rebuild\` if \`check\` reports \`features-fresh\`.
 
 ## Types: ${TYPES.join(', ')}
 ## Status: ${STATUSES.join(', ')}
@@ -828,21 +830,19 @@ async function record(dir, opts) {
       await writeFile(join(dir, 'nodes', `${id}.md`), await readFile(filePath, 'utf8'))
     }
 
-    // M6a: append the node to its feature case files when it resolved via a
-    // path mapping (loc or --file). Inferred/tag features stay flat, so a node
-    // without a path mapping never creates stray feature files.
-    const fh = filePath ? relative(resolve(dirname(dir)), filePath) : null
-    const fr = inferFeature(node, man, fh)
-    if (fr.source === 'path' && fr.feature !== '_uncategorized') await writeFeatureFiles(dir, fr.feature, node)
+    // M6a: features/ is derived from active nodes; rebuild the whole view so
+    // a new node lands in its folder without leaving stale files behind.
+    await syncFeatures(dir, man)
     console.log(`recorded ${id} -> index.${shardNum}.json`)
   })
 }
 
 // M6a: per-feature case folders. A node's "feature" is derived deterministically:
-// loc/path -> path_features mapping (longest prefix wins), else tags[0] (if not
-// 'auto'), else first summary word, else _uncategorized. Feature files are only
-// written when the node resolved via a path mapping — tag/summary-inferred
-// features exist for query/context grouping only (keeps _uncategorized flat).
+// loc/path -> path_features mapping (longest prefix wins) when mapped, else
+// tags[0] (if not 'auto'), else first summary word, else _uncategorized.
+// `features/` is a DERIVED view of active nodes: rebuilt as a whole on every
+// mutation (record/update/delete/prune/feature) and checked by `features-fresh`,
+// never appended piecemeal. Archived nodes never appear in it.
 function featureFromLoc(path, pf) {
   if (!path || !pf || typeof pf !== 'object') return null
   let best = null
@@ -857,49 +857,111 @@ function featureFromLoc(path, pf) {
   return best
 }
 
-function inferFeature(node, manifest, hint) {
+// Feature folder names become path segments under atlas/features/: lowercase,
+// [a-z0-9_-] only, never '.' or '..'.
+function featureSlug(name) {
+  const raw = String(name || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+  return raw && raw !== '.' && raw !== '..' ? raw : '_uncategorized'
+}
+
+function featureName(node, manifest, hint) {
   const pf = (manifest && manifest.path_features) || {}
   const path = node?.loc ? node.loc.split(':')[0] : (hint || '')
   if (path) {
     const f = featureFromLoc(path, pf)
-    if (f) return { feature: f, source: 'path' }
-    return { feature: '_uncategorized', source: 'uncategorized' }
+    if (f) return featureSlug(f)
   }
   const tag = (node?.tags || []).find((t) => t && t !== 'auto')
-  if (tag) return { feature: String(tag), source: 'tags' }
+  if (tag) return featureSlug(tag)
   const first = String(node?.summary || '').trim().split(/\s+/)[0]
-  if (first && !STOPWORDS.has(first.toLowerCase())) return { feature: first.toLowerCase(), source: 'tags' }
+  if (first && !STOPWORDS.has(first.toLowerCase())) return featureSlug(first)
+  return '_uncategorized'
+}
+
+// Kept for query/context: { feature, source } using the same resolution order.
+function inferFeature(node, manifest, hint) {
+  const pf = (manifest && manifest.path_features) || {}
+  const path = node?.loc ? node.loc.split(':')[0] : (hint || '')
+  if (path && featureFromLoc(path, pf)) return { feature: featureName(node, manifest, hint), source: 'path' }
+  const tag = (node?.tags || []).find((t) => t && t !== 'auto')
+  if (tag) return { feature: featureName(node, manifest, hint), source: 'tags' }
+  const first = String(node?.summary || '').trim().split(/\s+/)[0]
+  if (first && !STOPWORDS.has(first.toLowerCase())) return { feature: featureName(node, manifest, hint), source: 'tags' }
   return { feature: '_uncategorized', source: 'uncategorized' }
 }
 
-// ponytail: append-only. If the feature file already holds this node id, skip
-// (idempotent); else append the one-liner. No rewrite of prior lines.
-async function appendFeatureLine(fp, line, id) {
-  const marker = `- ${id} (`
-  let body = ''
-  if (existsSync(fp)) {
-    body = await readFile(fp, 'utf8')
-    if (body.includes(marker)) return
-  }
-  await writeFile(fp, body.replace(/\n+$/, '') + (body ? '\n' : '') + line + '\n')
+function featureLine(node) {
+  return `- ${node.id} (${node.type}/${node.status}): ${node.summary}`
 }
 
-// Ensure a feature file exists (with a header on first create) then append the
-// node line to every applicable case file. Unmapped/_uncategorized is skipped by
-// the caller, so no stray files are created for non-feature nodes.
-async function writeFeatureFiles(dir, feature, node) {
-  const featDir = join(dir, 'features', feature)
-  await mkdir(featDir, { recursive: true })
-  const line = `- ${node.id} (${node.type}/${node.status}): ${node.summary}`
-  const ensure = async (name, header) => {
-    const fp = join(featDir, name)
-    if (!existsSync(fp)) await writeFile(fp, header + '\n')
-    await appendFeatureLine(fp, line, node.id)
+function featureFilesFor(feature, nodes) {
+  const lines = nodes.map(featureLine)
+  const files = { 'index.md': `# ${feature} feature cases\n` + (lines.length ? lines.join('\n') + '\n' : '') }
+  const bugs = nodes.filter((n) => ['bug', 'negative', 'pitfall'].includes(n.type))
+  if (bugs.length) files['BUGS.md'] = `# ${feature} bugs\n` + bugs.map(featureLine).join('\n') + '\n'
+  const edges = nodes.filter((n) => n.type === 'edge')
+  if (edges.length) files['EDGES.md'] = `# ${feature} edge cases\n` + edges.map(featureLine).join('\n') + '\n'
+  const issues = nodes.filter((n) => n.status === 'open' && ['bug', 'pitfall', 'edge', 'negative'].includes(n.type))
+  if (issues.length) files['ISSUES.md'] = `# ${feature} open issues\n` + issues.map(featureLine).join('\n') + '\n'
+  return files
+}
+
+// Replace atlas/features/ with the exact derived tree for active nodes.
+// Idempotent: writes only when content differs, removes dirs/files that no
+// longer belong (archived nodes vanish, empty feature dirs are not kept).
+async function rebuildFeatures(dir, manifest, nodes) {
+  const active = nodes.filter((n) => n && n.status !== 'archived')
+  const byFeature = new Map()
+  for (const n of active) {
+    const f = featureName(n, manifest)
+    if (!byFeature.has(f)) byFeature.set(f, [])
+    byFeature.get(f).push(n)
   }
-  await ensure('index.md', `# ${feature} feature cases`)
-  if (['bug', 'negative', 'pitfall'].includes(node.type)) await ensure('BUGS.md', `# ${feature} bugs`)
-  if (node.type === 'edge') await ensure('EDGES.md', `# ${feature} edge cases`)
-  if (node.status === 'open' && ['bug', 'pitfall', 'edge', 'negative'].includes(node.type)) await ensure('ISSUES.md', `# ${feature} open issues`)
+  const featRoot = join(dir, 'features')
+  await mkdir(featRoot, { recursive: true })
+  const wanted = new Set()
+  let changed = 0
+  for (const [feature, list] of byFeature) {
+    const files = featureFilesFor(feature, list)
+    await mkdir(join(featRoot, feature), { recursive: true })
+    for (const [name, body] of Object.entries(files)) {
+      wanted.add(`${feature}/${name}`)
+      const fp = join(featRoot, feature, name)
+      if (!existsSync(fp) || (await readFile(fp, 'utf8')) !== body) {
+        await writeFile(fp, body)
+        changed++
+      }
+    }
+  }
+  for (const entry of await readdir(featRoot, { withFileTypes: true })) {
+    const p = join(featRoot, entry.name)
+    if (entry.isDirectory()) {
+      for (const f of await readdir(p)) {
+        if (!wanted.has(`${entry.name}/${f}`)) { await rm(join(p, f), { force: true }); changed++ }
+      }
+      if ((await readdir(p)).length === 0) { await rm(p, { recursive: true, force: true }); changed++ }
+    } else if (!wanted.has(entry.name)) { await rm(p, { force: true }); changed++ }
+  }
+  return { features: byFeature.size, changed }
+}
+
+// List every file under atlas/features/ keyed by 'feature/file.md'.
+async function listFeatureFiles(dir) {
+  const featRoot = join(dir, 'features')
+  const out = {}
+  if (!existsSync(featRoot)) return out
+  for (const entry of await readdir(featRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    for (const f of await readdir(join(featRoot, entry.name))) {
+      try { out[`${entry.name}/${f}`] = await readFile(join(featRoot, entry.name, f), 'utf8') } catch { /* skip */ }
+    }
+  }
+  return out
+}
+
+async function syncFeatures(dir, manifest) {
+  const { nodes } = await allNodes(dir, manifest)
+  return rebuildFeatures(dir, manifest, nodes)
 }
 
 // `atlas feature <name> --paths a,b | --remove-path p [dir]`: maintain the
@@ -929,23 +991,10 @@ async function featureCmd(dir, opts) {
         added.push(p)
         console.log(`mapped ${p} -> ${name}`)
       }
-      // Backfill feature files for nodes recorded before this mapping existed.
-      // ponytail: linear scan over all nodes, only writes for loc matching the
-      // newly-mapped paths; appendFeatureLine is idempotent per id.
-      const { nodes: all } = await allNodes(dir, man)
-      let backfilled = 0
-      for (const n of all) {
-        if (!n.loc) continue
-        const path = n.loc.split(':')[0]
-        const matched = added.some((p) => {
-          const pr = p.replace(/[/\\]+$/, '')
-          return path === pr || path.startsWith(pr + '/') || path.startsWith(pr + '\\')
-        })
-        if (!matched) continue
-        await writeFeatureFiles(dir, name, n)
-        backfilled++
-      }
-      if (backfilled) console.log(`backfilled ${backfilled} node(s) into features/${name}/`)
+      // Rebuild the derived feature view so every active node follows the new
+      // mapping (and the old feature folder shrinks accordingly).
+      const synced = await syncFeatures(dir, man)
+      console.log(`features rebuilt (${synced.features} folder(s), ${synced.changed} file(s) updated)`)
     }
     await saveManifest(dir, man)
   })
@@ -1274,7 +1323,8 @@ async function rebuild(dir) {
     const wordsIndex = await rebuildWordsIndex(dir, man, idMap)
     man.node_count = nodes.length
     await saveManifest(dir, man)
-    console.log(`rebuilt id_map.json (${Object.keys(idMap).length} ids) + tags_index.json (${Object.keys(tags).length} tags) + words_index.json (${Object.keys(wordsIndex).length} words)`)
+    const feat = await rebuildFeatures(dir, man, nodes)
+    console.log(`rebuilt id_map.json (${Object.keys(idMap).length} ids) + tags_index.json (${Object.keys(tags).length} tags) + words_index.json (${Object.keys(wordsIndex).length} words) + features/ (${feat.features} folder(s), ${feat.changed} file(s) updated)`)
   })
 }
 
@@ -1720,6 +1770,7 @@ async function update(dir, opts) {
     }
 
     if (wordsActive && (opts.summary || newTags)) await saveWordsIndex(dir, wIdx)
+    await syncFeatures(dir, man)
 
     for (const t of targets) console.log(`updated ${t.node.id} (status=${opts.status || '-'}${newTags ? `, tags=${newTags.join(',')}` : ''})`)
   })
@@ -1811,6 +1862,7 @@ async function deleteNode(dir, opts) {
     // Fix node_count.
     man.node_count = Math.max(0, man.node_count - targets.length)
     await saveManifest(dir, man)
+    await syncFeatures(dir, man)
     for (const t of targets) console.log(`deleted ${t}`)
   })
 }
@@ -1888,6 +1940,7 @@ async function prune(dir, opts) {
     man.pruned_count = (man.pruned_count || 0) + targets.length
     man.last_prune_at = today()
     await saveManifest(dir, man)
+    await syncFeatures(dir, man)
     console.log(`pruned ${targets.length} nodes (a: ${aCount} task-done-old, b: ${bCount} auto-noise)`)
   })
 }
@@ -2156,6 +2209,34 @@ async function check(dir, opts = {}) {
     const badKeys = Object.keys(wIdx).filter((k) =>
       k.length < WORD_MIN_LEN || WORD_STOP.has(k) || /[|&<>]/.test(k) || !/[a-z]/.test(k) || /^[a-z]{2,}-\d+$/.test(k))
     if (badKeys.length) errors.push(`quality-index-stopwords: words_index has ${badKeys.length} junk key(s) (e.g. ${badKeys.slice(0, 3).join(', ')}). Run: atlas rebuild`)
+  }
+
+  // features-fresh: features/ is a derived view of active nodes. Stale lines
+  // (archived/deleted ids), missing active nodes, or a missing features/ dir
+  // mean the folder tree no longer matches the graph. `atlas rebuild` rewrites it.
+  const expectedFeatureFiles = {}
+  const fByFeature = new Map()
+  for (const n of active) {
+    if (!n || !n.id) continue
+    const f = featureName(n, manifest)
+    if (!fByFeature.has(f)) fByFeature.set(f, [])
+    fByFeature.get(f).push(n)
+  }
+  for (const [feature, list] of fByFeature) {
+    const files = featureFilesFor(feature, list)
+    for (const [name, body] of Object.entries(files)) expectedFeatureFiles[`${feature}/${name}`] = body
+  }
+  const actualFeatureFiles = await listFeatureFiles(dir)
+  const featDiffs = []
+  for (const key of Object.keys(expectedFeatureFiles)) {
+    if (actualFeatureFiles[key] === undefined) featDiffs.push(`missing ${key}`)
+    else if (actualFeatureFiles[key] !== expectedFeatureFiles[key]) featDiffs.push(`stale ${key}`)
+  }
+  for (const key of Object.keys(actualFeatureFiles)) {
+    if (expectedFeatureFiles[key] === undefined) featDiffs.push(`extra ${key}`)
+  }
+  if (featDiffs.length) {
+    errors.push(`features-fresh: features/ is out of date (${featDiffs.length} file(s): ${featDiffs.slice(0, 3).join(', ')}). Run: atlas rebuild`)
   }
 
   // Pending quality findings are WARN when --strict is off, FAIL when on.

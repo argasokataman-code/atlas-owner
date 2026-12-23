@@ -197,9 +197,9 @@ atlas check /path/to/project
 | `scan` | code-walk the repo → feature/task nodes (`--target`, `--depth`, `--symbols`; idempotent) |
 | `cluster` | group active nodes by topic (count + first 5 ids) |
 | `export` | dump full graph as JSON (backup / portability; `--file`, `--stats` for counts) |
-| `rebuild` | rebuild `id_map.json` + `tags_index.json` + `words_index.json` (fix drift) |
+| `rebuild` | rebuild `id_map.json` + `tags_index.json` + `words_index.json` + `features/` (fix drift; `features/` is derived from active nodes) |
 | `verify` | check + connector-integrity (dangling conn refs; exit 1 if any) |
-| `check` | integrity + limits + quality gate (v6: active auto ratio >25% FAIL / >10% WARN, anchor fanout >60% FAIL / >30% WARN, junk summary, index hygiene; `--strict` counts WARN as FAIL) |
+| `check` | integrity + limits + quality gate (v6: active auto ratio >25% FAIL / >10% WARN, anchor fanout >60% FAIL / >30% WARN, junk summary, index hygiene, `features-fresh`; `--strict` counts WARN as FAIL) |
 
 `--id` is optional and auto-generated as `{PREFIX}-{NNN}` from `--type`.
 The first node is the graph seed and may omit `--conn`; later nodes need at least one edge.
